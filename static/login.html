@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Masuk &amp; Daftar — AquaLens</title>
+  <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="/static/js/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-screen flex items-center justify-center p-4">
+  <main class="w-full max-w-md bg-surface-container border border-outline rounded-lg p-7 shadow-sm flex flex-col gap-5">
+    <div class="flex items-center justify-between">
+      <a href="/"><img src="/static/images/logo_aqualens.png" alt="AquaLens" class="h-9 w-auto object-contain" /></a>
+      <a href="/app" class="text-xs font-semibold text-primary hover:underline">Lanjut sebagai Tamu</a>
+    </div>
+
+    <div>
+      <h1 class="font-headline text-xl font-bold text-on-surface">Masuk atau Daftar Akun</h1>
+      <p class="text-xs text-on-surface-variant mt-1">
+        Masuk dengan Google atau email untuk mengakses fitur dan menyimpan riwayat pemeriksaan. Tamu tetap dapat memeriksa ikan tanpa login.
+      </p>
+    </div>
+
+    <div id="authAlert" class="hidden p-3 rounded-md bg-error-container text-on-error-container text-xs font-semibold"></div>
+    <div id="googleSetupAlert" class="hidden p-3 rounded-md bg-warning-container text-on-warning-container text-xs leading-relaxed">
+      <strong>Konfigurasi Google OAuth belum aktif:</strong> atur environment variable <code>GOOGLE_CLIENT_ID</code> dan <code>GOOGLE_CLIENT_SECRET</code> di file <code>.env</code>, dengan Redirect URI <code>http://127.0.0.1:8000/api/auth/google/callback</code>.
+    </div>
+
+    <!-- Single Unified Google Sign-In / Sign-Up -->
+    <a href="/api/auth/google/start" class="w-full py-3 px-4 rounded border border-outline-strong bg-surface-container hover:bg-surface-container-low flex items-center justify-center gap-2.5 text-sm font-semibold text-on-surface transition-colors shadow-sm">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+      </svg>
+      <span>Masuk / Daftar dengan Google</span>
+    </a>
+
+    <div class="relative flex items-center py-0.5">
+      <div class="flex-grow border-t border-outline"></div>
+      <span class="shrink mx-3 text-[11px] font-semibold text-on-surface-variant">ATAU GUNAKAN EMAIL</span>
+      <div class="flex-grow border-t border-outline"></div>
+    </div>
+
+    <!-- Mode Switcher: Masuk / Daftar -->
+    <div class="grid grid-cols-2 rounded-md bg-surface-container-low p-1 border border-outline text-xs font-semibold">
+      <button type="button" id="tabLogin" class="py-1.5 rounded bg-surface-container text-on-surface shadow-sm">Masuk</button>
+      <button type="button" id="tabRegister" class="py-1.5 rounded text-on-surface-variant hover:text-on-surface">Daftar Akun Baru</button>
+    </div>
+
+    <form id="unifiedLoginForm" class="flex flex-col gap-3">
+      <label class="flex flex-col gap-1">
+        <span class="text-xs font-semibold text-on-surface">Email</span>
+        <input type="email" id="loginEmail" placeholder="nama@gmail.com" required class="px-3 py-2 rounded border border-outline-strong text-sm focus:border-primary focus:ring-primary" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-xs font-semibold text-on-surface">Kata Sandi</span>
+        <input type="password" id="loginPassword" placeholder="Masukkan kata sandi" required class="px-3 py-2 rounded border border-outline-strong text-sm focus:border-primary focus:ring-primary" />
+      </label>
+      <button type="submit" class="w-full py-2.5 rounded bg-on-surface text-surface-container text-sm font-semibold hover:opacity-95">
+        Masuk
+      </button>
+    </form>
+
+    <form id="registerForm" class="hidden flex-col gap-3">
+      <label class="flex flex-col gap-1">
+        <span class="text-xs font-semibold text-on-surface">Nama Lengkap</span>
+        <input type="text" id="regName" placeholder="Nama lengkap Anda" minlength="2" maxlength="100" required class="px-3 py-2 rounded border border-outline-strong text-sm focus:border-primary focus:ring-primary" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-xs font-semibold text-on-surface">Email</span>
+        <input type="email" id="regEmail" placeholder="nama@gmail.com" required class="px-3 py-2 rounded border border-outline-strong text-sm focus:border-primary focus:ring-primary" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-xs font-semibold text-on-surface">Kata Sandi (minimal 8 karakter)</span>
+        <input type="password" id="regPassword" placeholder="Minimal 8 karakter" minlength="8" required class="px-3 py-2 rounded border border-outline-strong text-sm focus:border-primary focus:ring-primary" />
+      </label>
+      <button type="submit" class="w-full py-2.5 rounded bg-primary text-on-primary text-sm font-semibold hover:opacity-95">
+        Daftar Sekarang
+      </button>
+    </form>
+
+    <div class="border-t border-outline pt-3 flex items-center justify-between text-xs text-on-surface-variant">
+      <a href="/" class="hover:text-primary font-semibold">Kembali ke Beranda</a>
+      <a href="/app" class="hover:text-primary font-semibold">Cek Ikan (Tamu)</a>
+    </div>
+  </main>
+
+  <script>
+    const authAlert = document.getElementById("authAlert");
+    const googleSetupAlert = document.getElementById("googleSetupAlert");
+    const unifiedLoginForm = document.getElementById("unifiedLoginForm");
+    const registerForm = document.getElementById("registerForm");
+    const tabLogin = document.getElementById("tabLogin");
+    const tabRegister = document.getElementById("tabRegister");
+
+    function showErr(msg) {
+      authAlert.textContent = msg;
+      authAlert.classList.remove("hidden");
+    }
+
+    async function parseJsonSafe(res) {
+      const txt = await res.text();
+      try { return JSON.parse(txt); } catch { return { detail: "Server mengalami gangguan sementara." }; }
+    }
+
+    function switchTab(mode) {
+      authAlert.classList.add("hidden");
+      const isLogin = mode === "login";
+      unifiedLoginForm.classList.toggle("hidden", !isLogin);
+      unifiedLoginForm.classList.toggle("flex", isLogin);
+      registerForm.classList.toggle("hidden", isLogin);
+      registerForm.classList.toggle("flex", !isLogin);
+      tabLogin.className = isLogin
+        ? "py-1.5 rounded bg-surface-container text-on-surface shadow-sm"
+        : "py-1.5 rounded text-on-surface-variant hover:text-on-surface";
+      tabRegister.className = !isLogin
+        ? "py-1.5 rounded bg-surface-container text-on-surface shadow-sm"
+        : "py-1.5 rounded text-on-surface-variant hover:text-on-surface";
+    }
+
+    tabLogin.addEventListener("click", () => switchTab("login"));
+    tabRegister.addEventListener("click", () => switchTab("register"));
+
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("google_setup") === "1") googleSetupAlert.classList.remove("hidden");
+    if (qs.get("google_error") === "1") showErr("Login Google dibatalkan atau gagal diproses.");
+
+    unifiedLoginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authAlert.classList.add("hidden");
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("loginEmail").value,
+          password: document.getElementById("loginPassword").value,
+        }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok) return showErr(data.detail || "Login gagal.");
+      window.location.href = data.redirect_to || "/app";
+    });
+
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authAlert.classList.add("hidden");
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: document.getElementById("regName").value,
+          email: document.getElementById("regEmail").value,
+          password: document.getElementById("regPassword").value,
+        }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok) return showErr(data.detail || "Pendaftaran gagal.");
+      window.location.href = data.redirect_to || "/app";
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Environment & Secrets
+.env
+data/.secret_key
+
+# Runtime Data & Logs
+data/logs/
+data/uploads/
+data/*.db
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/

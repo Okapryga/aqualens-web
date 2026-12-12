@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin &amp; Analitik — AquaLens</title>
+  <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="/static/js/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1!important; vertical-align:middle; overflow:hidden; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased h-screen overflow-hidden flex">
+
+  <!-- Left Admin Sidebar (Fixed height, never scrolls) -->
+  <aside class="hidden lg:flex w-64 shrink-0 bg-surface-container border-r border-outline h-screen flex-col justify-between p-4">
+    <div class="flex flex-col gap-6">
+      <div class="flex items-center justify-between gap-2 px-2 pt-1">
+        <a href="/" class="flex items-center shrink-0">
+          <img src="/static/images/logo_aqualens.png" alt="AquaLens" class="h-8 w-auto object-contain" />
+        </a>
+        <span id="sidebarRoleBadge" class="px-2 py-0.5 rounded bg-on-surface text-surface-container text-[11px] font-bold">ADMIN</span>
+      </div>
+
+      <nav aria-label="Menu Admin" class="flex flex-col gap-1">
+        <button type="button" data-admin-tab="ringkasan" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded bg-primary-container text-on-primary-container text-sm font-semibold text-left transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">dashboard</span>
+          <span>Ringkasan Analitik</span>
+        </button>
+        <button type="button" data-admin-tab="modul-ai" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface text-sm font-semibold text-left transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">neurology</span>
+          <span>Kesehatan Modul AI</span>
+        </button>
+        <button type="button" data-admin-tab="pengaturan" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface text-sm font-semibold text-left transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">tune</span>
+          <span>Pengaturan Model</span>
+        </button>
+        <button type="button" data-admin-tab="pengguna" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface text-sm font-semibold text-left transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">group</span>
+          <span>Akun &amp; Database</span>
+        </button>
+        <button type="button" data-admin-tab="log-inspeksi" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface text-sm font-semibold text-left transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">table_chart</span>
+          <span>Log Inspeksi</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="pt-4 border-t border-outline flex flex-col gap-2">
+      <a href="/app" class="flex items-center gap-2 px-3 py-2 rounded border border-outline-strong text-on-surface hover:bg-surface-container-low text-xs font-semibold transition-colors">
+        <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">verified</span>
+        <span>Kesegaran Ikan</span>
+      </a>
+      <a href="/size" class="flex items-center gap-2 px-3 py-2 rounded border border-outline-strong text-on-surface hover:bg-surface-container-low text-xs font-semibold transition-colors">
+        <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">straighten</span>
+        <span>Ukur Ikan (ArUco)</span>
+      </a>
+      <a href="/" class="flex items-center gap-2 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-low text-xs font-semibold transition-colors">
+        <span class="material-symbols-outlined text-base" aria-hidden="true">home</span>
+        <span>Landing Page</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Admin Area (Scrollable independent of fixed sidebar) -->
+  <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+
+    <header class="shrink-0 h-16 bg-surface-container/90 backdrop-blur-md border-b border-outline px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="lg:hidden px-2 py-0.5 rounded bg-on-surface text-surface-container text-[11px] font-bold">ADMIN</span>
+        <h1 class="font-headline text-lg sm:text-xl font-bold text-on-surface">Dashboard Admin &amp; Analitik</h1>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <span id="currentAdminInfo" class="hidden md:inline-flex text-xs font-semibold text-on-surface-variant"></span>
+        <span id="adminServiceBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success-container text-on-success-container text-xs font-semibold">
+          <span class="w-2 h-2 rounded-full bg-fresh-emerald" aria-hidden="true"></span>
+          <span>Layanan Aktif</span>
+        </span>
+        <a href="/api/admin/export-csv" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary text-on-primary text-xs font-semibold hover:opacity-95">
+          <span class="material-symbols-outlined text-base" aria-hidden="true">download</span>
+          <span>Ekspor CSV</span>
+        </a>
+        <button type="button" id="btnAdminLogout" class="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">Keluar</button>
+      </div>
+    </header>
+
+    <main id="adminMainScroll" class="flex-1 overflow-y-auto p-4 sm:p-6 pb-16">
+      <div class="max-w-6xl w-full mx-auto flex flex-col gap-6">
+
+      <!-- Tab 1: Ringkasan Analitik -->
+      <div id="tab-ringkasan" class="admin-tab-panel flex flex-col gap-6">
+      <!-- 1. KPI Cards -->
+      <section id="ringkasan" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <article class="bg-surface-container border border-outline rounded-lg p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-on-surface-variant">Total Inspeksi</span>
+            <span class="material-symbols-outlined text-lg text-primary" aria-hidden="true">document_scanner</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span id="kpiTotal" class="text-2xl font-bold text-on-surface tabular-nums">0</span>
+            <span class="text-xs text-on-surface-variant">Tercatat di DB</span>
+          </div>
+        </article>
+
+        <article class="bg-surface-container border border-outline rounded-lg p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-on-surface-variant">Persentase Ikan Segar</span>
+            <span class="material-symbols-outlined text-lg text-success" aria-hidden="true">verified</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span id="kpiFreshRate" class="text-2xl font-bold text-on-surface tabular-nums">0%</span>
+            <span id="kpiAgreement" class="text-xs font-semibold text-primary tabular-nums">Kulit-Mata: -</span>
+          </div>
+        </article>
+
+        <article class="bg-surface-container border border-outline rounded-lg p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-on-surface-variant">Keberhasilan ArUco</span>
+            <span class="material-symbols-outlined text-lg text-ocean-blue" aria-hidden="true">qr_code_2</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span id="kpiArucoRate" class="text-2xl font-bold text-on-surface tabular-nums">0%</span>
+            <span id="kpiAvgLength" class="text-xs text-on-surface-variant tabular-nums">Rata-rata: - cm</span>
+          </div>
+        </article>
+
+        <article class="bg-surface-container border border-outline rounded-lg p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-on-surface-variant">Rata-rata Waktu Proses</span>
+            <span class="material-symbols-outlined text-lg text-ocean-teal" aria-hidden="true">speed</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span id="kpiLatency" class="text-2xl font-bold text-on-surface tabular-nums">0 ms</span>
+            <span id="kpiDevice" class="text-xs text-success font-semibold">CPU</span>
+          </div>
+        </article>
+      </section>
+
+      <!-- 2. Analytics Charts Grid -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Daily Trend -->
+        <article class="lg:col-span-7 bg-surface-container border border-outline rounded-lg p-5 shadow-sm flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-headline text-base font-bold text-on-surface">Tren Inspeksi Harian</h2>
+              <p class="text-xs text-on-surface-variant">Jumlah pemeriksaan per hari berdasarkan hasil status kesegaran.</p>
+            </div>
+            <button type="button" id="btnRefreshAnalytics" class="px-2.5 py-1 rounded border border-outline text-xs font-semibold hover:bg-surface-container-low">Muat Ulang</button>
+          </div>
+          <div id="dailyTrendContainer" class="min-h-[180px] flex items-end gap-3 pt-4 border-t border-outline">
+            <span class="text-xs text-on-surface-variant">Memuat grafik...</span>
+          </div>
+        </article>
+
+        <!-- Freshness & Size Distribution -->
+        <article class="lg:col-span-5 bg-surface-container border border-outline rounded-lg p-5 shadow-sm flex flex-col gap-4">
+          <h2 class="font-headline text-base font-bold text-on-surface">Distribusi Kesegaran &amp; Ukuran</h2>
+
+          <div class="flex flex-col gap-2.5">
+            <div class="flex flex-col gap-1">
+              <div class="flex justify-between text-xs font-semibold"><span>Segar</span><span id="distSegarTxt" class="tabular-nums">0</span></div>
+              <div class="h-2 rounded-full bg-surface-container-low overflow-hidden"><div id="distSegarBar" class="h-full bg-fresh-emerald rounded-full" style="width:0%"></div></div>
+            </div>
+            <div class="flex flex-col gap-1">
+              <div class="flex justify-between text-xs font-semibold"><span>Kurang Segar</span><span id="distKurangTxt" class="tabular-nums">0</span></div>
+              <div class="h-2 rounded-full bg-surface-container-low overflow-hidden"><div id="distKurangBar" class="h-full bg-less-fresh-amber rounded-full" style="width:0%"></div></div>
+            </div>
+            <div class="flex flex-col gap-1">
+              <div class="flex justify-between text-xs font-semibold"><span>Busuk</span><span id="distBusukTxt" class="tabular-nums">0</span></div>
+              <div class="h-2 rounded-full bg-surface-container-low overflow-hidden"><div id="distBusukBar" class="h-full bg-spoiled-rose rounded-full" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <div class="border-t border-outline pt-3 grid grid-cols-3 gap-2 text-center">
+            <div class="p-2.5 rounded bg-surface-container-low border border-outline">
+              <div class="text-[11px] text-on-surface-variant">Kecil (&lt;18cm)</div>
+              <div id="sizeKecilCount" class="text-base font-bold text-on-surface tabular-nums">0</div>
+            </div>
+            <div class="p-2.5 rounded bg-surface-container-low border border-outline">
+              <div class="text-[11px] text-on-surface-variant">Sedang (18-26)</div>
+              <div id="sizeSedangCount" class="text-base font-bold text-on-surface tabular-nums">0</div>
+            </div>
+            <div class="p-2.5 rounded bg-surface-container-low border border-outline">
+              <div class="text-[11px] text-on-surface-variant">Besar (&gt;26cm)</div>
+              <div id="sizeBesarCount" class="text-base font-bold text-on-surface tabular-nums">0</div>
+            </div>
+          </div>
+        </article>
+      </section>
+      </div><!-- /tab-ringkasan -->
+
+      <!-- Tab 2: Model Health -->
+      <section id="tab-modul-ai" class="admin-tab-panel hidden flex flex-col gap-3">
+        <h2 class="font-headline text-base font-bold text-on-surface">Kesehatan Modul AI</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <article class="bg-surface-container border border-outline rounded-lg p-4 shadow-sm flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-on-surface">Patch Kulit (DenseNet121)</span>
+              <span id="skinHealthBadge" class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container text-[11px] font-semibold">Aktif</span>
+            </div>
+            <p class="text-xs text-on-surface-variant">5-Fold Fine-Tune Ensemble &amp; Hybrid SVM fallback.</p>
+            <span id="skinHealthMeta" class="text-xs font-semibold text-on-surface tabular-nums">-</span>
+          </article>
+
+          <article class="bg-surface-container border border-outline rounded-lg p-4 shadow-sm flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-on-surface">Kesegaran Mata (3 CNN)</span>
+              <span id="eyeHealthBadge" class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container text-[11px] font-semibold">Aktif</span>
+            </div>
+            <p class="text-xs text-on-surface-variant">Ensemble EfficientNet-B0, MobileNetV2, dan ResNet50.</p>
+            <span id="eyeHealthMeta" class="text-xs font-semibold text-on-surface tabular-nums">-</span>
+          </article>
+
+          <article class="bg-surface-container border border-outline rounded-lg p-4 shadow-sm flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-on-surface">Pengukur Ukuran (ArUco)</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container text-[11px] font-semibold">Aktif</span>
+            </div>
+            <p class="text-xs text-on-surface-variant">Detektor OpenCV ArUco + kontur minAreaRect.</p>
+            <span id="arucoHealthMeta" class="text-xs font-semibold text-on-surface">Siap</span>
+          </article>
+        </div>
+      </section>
+
+      <!-- Tab 3: Model Settings -->
+      <section id="tab-pengaturan" class="admin-tab-panel hidden bg-surface-container border border-outline rounded-lg p-5 shadow-sm flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-headline text-base font-bold text-on-surface">Pengaturan Model Aktif</h2>
+            <p class="text-xs text-on-surface-variant">Pilih model default yang digunakan sistem. Kalibrasi ukuran dan penggabungan berjalan otomatis.</p>
+          </div>
+          <span id="settingsSavedMsg" class="hidden text-xs font-semibold text-success">Pengaturan tersimpan</span>
+        </div>
+
+        <form id="settingsForm" class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <label class="flex flex-col gap-1 w-full">
+            <span class="text-xs font-semibold text-on-surface">Model Default Kulit</span>
+            <select id="setSkinEngine" class="px-3 py-2 rounded border border-outline-strong text-sm">
+              <option value="hybrid_v2">Hybrid SVM + DenseNet121 Terbaru</option>
+              <option value="hybrid_v2_rf">Hybrid RF + DenseNet121 Terbaru</option>
+              <option value="finetune">DenseNet121 Fine-Tune (5-Fold)</option>
+              <option value="hybrid">Hybrid SVM (v1)</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 w-full">
+            <span class="text-xs font-semibold text-on-surface">Model Default Mata</span>
+            <select id="setEyeEngine" class="px-3 py-2 rounded border border-outline-strong text-sm">
+              <option value="ensemble">Ensemble 3 Model Mata</option>
+              <option value="efficientnet_b0">EfficientNet-B0 (Mata)</option>
+              <option value="mobilenet_v2">MobileNetV2 (Mata)</option>
+              <option value="resnet50">ResNet50 (Mata)</option>
+            </select>
+          </label>
+          <button type="submit" class="px-5 py-2 rounded bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shrink-0">
+            Simpan Pengaturan
+          </button>
+        </form>
+      </section>
+
+      <!-- Tab 4: Registered Users & Database Info -->
+      <section id="tab-pengguna" class="admin-tab-panel hidden bg-surface-container border border-outline rounded-lg shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-outline flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-headline text-base font-bold text-on-surface">Daftar Akun (Admin &amp; User)</h2>
+            <p class="text-xs text-on-surface-variant">Data diambil langsung dari tabel <code>users</code> di database aktif.</p>
+          </div>
+          <span id="dbBackendBadge" class="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-semibold">Database: -</span>
+        </div>
+
+        <!-- Add New Admin Form (Only visible for Super Admin) -->
+        <div id="addAdminWrap" class="hidden p-4 border-b border-outline bg-surface-container-low">
+          <form id="addAdminForm" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-semibold text-on-surface">Email Admin Baru (Gmail)</span>
+              <input type="email" id="newAdminEmail" placeholder="admin2@gmail.com" required class="px-3 py-1.5 rounded border border-outline-strong text-xs bg-surface-container" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-semibold text-on-surface">Nama Lengkap</span>
+              <input type="text" id="newAdminName" placeholder="Nama Admin" required class="px-3 py-1.5 rounded border border-outline-strong text-xs bg-surface-container" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-semibold text-on-surface">Kata Sandi (min. 6)</span>
+              <input type="password" id="newAdminPassword" minlength="6" placeholder="Kata sandi" required class="px-3 py-1.5 rounded border border-outline-strong text-xs bg-surface-container" />
+            </label>
+            <button type="submit" class="px-4 py-1.5 rounded bg-primary text-on-primary text-xs font-semibold hover:opacity-95 h-[34px]">Tambah Admin</button>
+          </form>
+          <div id="addAdminMsg" class="hidden mt-2 text-xs font-semibold"></div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-outline bg-surface-container-low text-xs font-semibold text-on-surface-variant">
+                <th class="py-2.5 px-4">ID</th>
+                <th class="py-2.5 px-4">Email / Username</th>
+                <th class="py-2.5 px-4">Nama Lengkap</th>
+                <th class="py-2.5 px-4">Role</th>
+                <th class="py-2.5 px-4">Login Via</th>
+                <th class="py-2.5 px-4 text-right">Scan</th>
+                <th class="py-2.5 px-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersBody" class="divide-y divide-outline text-xs">
+              <tr><td colspan="7" class="py-6 text-center text-on-surface-variant">Memuat daftar akun...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Tab 5: Recent Logs Table -->
+      <section id="tab-log-inspeksi" class="admin-tab-panel hidden bg-surface-container border border-outline rounded-lg shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-outline flex items-center justify-between">
+          <h2 class="font-headline text-base font-bold text-on-surface">Log Inspeksi Terbaru</h2>
+          <span class="text-xs text-on-surface-variant">25 aktivitas terakhir</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-outline bg-surface-container-low text-xs font-semibold text-on-surface-variant">
+                <th class="py-2.5 px-4">ID</th>
+                <th class="py-2.5 px-4">Pengguna</th>
+                <th class="py-2.5 px-4">Berkas</th>
+                <th class="py-2.5 px-4">Waktu</th>
+                <th class="py-2.5 px-4">Mode</th>
+                <th class="py-2.5 px-4">Gabungan</th>
+                <th class="py-2.5 px-4">Kulit</th>
+                <th class="py-2.5 px-4">Mata</th>
+                <th class="py-2.5 px-4">Ukuran ArUco</th>
+                <th class="py-2.5 px-4 text-right">Latensi</th>
+              </tr>
+            </thead>
+            <tbody id="adminLogsBody" class="divide-y divide-outline text-xs">
+              <tr><td colspan="10" class="py-6 text-center text-on-surface-variant">Memuat log...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/admin-app.js?v=10"></script>
+</body>
+</html>

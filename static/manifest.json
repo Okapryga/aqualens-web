@@ -1,0 +1,20 @@
+{
+  "name": "AquaLens — Inspeksi Kesegaran & Ukuran Ikan",
+  "short_name": "AquaLens",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#F4FAFB",
+  "theme_color": "#066C79",
+  "icons": [
+    {
+      "src": "/static/images/favicon_aqualens.png",
+      "sizes": "309x309",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/images/logo_aqualens.png",
+      "sizes": "892x268",
+      "type": "image/png"
+    }
+  ]
+}

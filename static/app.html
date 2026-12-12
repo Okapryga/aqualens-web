@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cek Kesegaran Ikan — AquaLens</title>
+  <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#066C79" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="/static/js/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1!important; vertical-align:middle; overflow:hidden; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    @keyframes scanSweep {
+      0% { top: 0%; opacity: 0.9; }
+      50% { top: 96%; opacity: 1; }
+      100% { top: 0%; opacity: 0.9; }
+    }
+    .scan-line-active {
+      animation: scanSweep 1.6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 h-16 bg-surface-container/90 backdrop-blur-md border-b border-outline">
+    <div class="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a href="/" class="flex items-center shrink-0 focus:outline-none focus:ring-2 focus:ring-primary rounded">
+          <img src="/static/images/logo_aqualens.png" alt="AquaLens" class="h-9 w-auto object-contain" />
+        </a>
+        <span class="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-xs font-semibold">Kesegaran Ikan</span>
+      </div>
+
+      <nav aria-label="Navigasi Utama" class="hidden md:flex items-center gap-7">
+        <a href="/" class="text-sm font-semibold text-on-surface-variant hover:text-primary transition-colors">Beranda</a>
+        <a href="/app" aria-current="page" class="text-sm font-semibold text-primary">Kesegaran Ikan</a>
+        <a href="/size" class="text-sm font-semibold text-on-surface-variant hover:text-primary transition-colors">Ukur Ikan</a>
+        <a href="/history" class="text-sm font-semibold text-on-surface-variant hover:text-primary transition-colors">Riwayat</a>
+      </nav>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div id="serverStatus" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-low border border-outline text-xs font-semibold text-on-surface-variant">
+          <span class="w-2 h-2 rounded-full bg-less-fresh-amber" aria-hidden="true"></span>
+          <span>Memeriksa model...</span>
+        </div>
+        <div id="navUserSlot"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+
+    <!-- Page Header + Mode Selector -->
+    <section class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 class="font-headline text-2xl font-bold text-on-surface">Pemeriksaan Kesegaran Ikan</h1>
+        <p class="text-sm text-on-surface-variant">Pilih mode untuk foto ikan utuh (gabungan kulit dan mata) atau foto khusus bagian mata saja.</p>
+      </div>
+      <div role="tablist" aria-label="Mode Kesegaran" class="inline-flex items-center gap-1 p-1 bg-surface-container border border-outline rounded-md shadow-sm self-start sm:self-auto">
+        <button type="button" role="tab" data-fresh-mode="freshness" aria-selected="true" class="fresh-mode-tab px-3.5 py-2 rounded bg-primary text-on-primary text-xs font-semibold whitespace-nowrap transition-colors">
+          Ikan Utuh (Kulit + Mata)
+        </button>
+        <button type="button" role="tab" data-fresh-mode="eye" aria-selected="false" class="fresh-mode-tab px-3.5 py-2 rounded text-on-surface-variant hover:bg-surface-container-low text-xs font-semibold whitespace-nowrap transition-colors">
+          Khusus Mata Ikan
+        </button>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 items-start gap-6">
+
+      <!-- Left Column (Sticky Canvas & Controls) -->
+      <div class="lg:col-span-7 lg:sticky lg:top-20 flex flex-col gap-4">
+        <article class="bg-surface-container border border-outline rounded-lg p-4 sm:p-5 shadow-sm flex flex-col gap-4">
+
+          <!-- Canvas Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-outline">
+            <div id="viewTabs" class="hidden flex flex-wrap items-center gap-1">
+              <button type="button" data-view="both" class="view-tab px-2.5 py-1.5 rounded text-xs font-semibold bg-primary-container text-on-primary-container">Kulit &amp; Mata</button>
+              <button type="button" data-view="patch" class="view-tab px-2.5 py-1.5 rounded text-xs font-semibold text-on-surface-variant hover:bg-surface-container-low">Patch Kulit</button>
+              <button type="button" data-view="eye" class="view-tab px-2.5 py-1.5 rounded text-xs font-semibold text-on-surface-variant hover:bg-surface-container-low">Area Mata</button>
+              <button type="button" data-view="mask" class="view-tab px-2.5 py-1.5 rounded text-xs font-semibold text-on-surface-variant hover:bg-surface-container-low">Kontur Mask</button>
+              <button type="button" data-view="original" class="view-tab px-2.5 py-1.5 rounded text-xs font-semibold text-on-surface-variant hover:bg-surface-container-low">Foto Asli</button>
+            </div>
+            <span id="canvasTitle" class="text-xs font-semibold text-on-surface-variant">Area Input Foto</span>
+
+            <div class="flex items-center gap-2">
+              <button type="button" id="btnToggleRoi" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">crop</span>
+                <span>Tandai Area</span>
+              </button>
+              <button type="button" id="btnClearRoi" class="hidden px-2.5 py-1.5 rounded border border-outline text-xs font-semibold text-error hover:bg-error-container">Hapus Area</button>
+              <button type="button" id="btnReset" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">refresh</span>
+                <span>Ganti Foto</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dropzone -->
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/bmp" class="hidden" />
+          <div id="dropzone" class="border-2 border-dashed border-outline-strong rounded-md bg-surface-container-low p-8 sm:p-10 text-center cursor-pointer hover:border-primary hover:bg-primary-container/25 transition-colors flex flex-col items-center gap-3">
+            <div class="w-12 h-12 rounded-full bg-primary-container text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-2xl" aria-hidden="true">cloud_upload</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <p class="text-sm font-semibold text-on-surface">Seret foto ikan ke sini atau klik untuk memilih berkas</p>
+              <p class="text-xs text-on-surface-variant">Mendukung JPG, PNG, WEBP hingga 10 MB, atau tempel gambar dengan Ctrl+V</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <button type="button" id="btnChooseFile" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary text-xs font-semibold hover:opacity-95">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">upload_file</span>
+                <span>Pilih Foto</span>
+              </button>
+              <button type="button" id="btnOpenCamera" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-surface-container border border-outline-strong text-on-surface text-xs font-semibold hover:bg-surface-container-low">
+                <span class="material-symbols-outlined text-sm text-primary" aria-hidden="true">photo_camera</span>
+                <span>Buka Kamera</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Camera Box -->
+          <div id="cameraBox" class="hidden flex flex-col gap-3">
+            <div class="relative rounded-md overflow-hidden border border-outline bg-slate-900 aspect-video flex items-center justify-center">
+              <video id="cameraVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+              <div class="pointer-events-none absolute inset-6 border-2 border-dashed border-white/60 rounded-lg"></div>
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <button type="button" id="btnCloseCamera" class="px-4 py-2 rounded border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">Tutup Kamera</button>
+              <button type="button" id="btnCapture" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary text-xs font-semibold">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">camera</span>
+                <span>Ambil Foto</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Preview Canvas -->
+          <div id="previewBox" class="hidden flex flex-col gap-3">
+            <div class="w-full flex justify-center rounded-md overflow-hidden border border-outline bg-slate-950/5">
+              <div id="canvasStage" class="relative inline-block max-w-full select-none leading-none">
+                <img id="previewImage" src="" alt="Pratinjau foto ikan" class="block max-h-[480px] w-auto max-w-full h-auto" />
+
+                <!-- Skin Patch Overlay -->
+                <div id="patchLayer" class="hidden absolute inset-0 pointer-events-auto"></div>
+
+                <!-- Eye Overlay + Loupe (Circle is draggable onto the eye) -->
+                <div id="eyeLayer" class="hidden absolute inset-0 pointer-events-none">
+                  <div id="eyeBbox" title="Geser bulatan ke posisi mata ikan" class="pointer-events-auto cursor-grab active:cursor-grabbing absolute border-2 border-dashed border-ocean-blue rounded-full bg-ocean-blue/15 shadow-[0_0_0_2px_rgba(255,255,255,0.75)] select-none">
+                    <span class="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-ocean-blue text-white text-[10px] font-bold tracking-wide whitespace-nowrap">MATA (Geser)</span>
+                  </div>
+                  <div id="eyeLoupe" class="pointer-events-none absolute bottom-3 right-3 w-24 h-24 rounded-full border-2 border-white shadow-lg overflow-hidden bg-surface-container">
+                    <img id="eyeLoupeImg" src="" alt="Zoom mata ikan" class="w-full h-full object-cover" />
+                    <span id="eyeLoupeTag" class="absolute bottom-0 inset-x-0 bg-slate-900/75 text-white text-[10px] font-semibold text-center py-0.5">Mata</span>
+                  </div>
+                </div>
+
+                <!-- Manual ROI Layer -->
+                <div id="roiLayer" class="hidden absolute inset-0 cursor-crosshair bg-slate-900/15">
+                  <div id="roiBox" class="hidden absolute border-2 border-dashed border-coral-accent bg-coral-accent/15"></div>
+                </div>
+
+                <!-- Scanning Laser Line -->
+                <div id="scanOverlay" class="hidden absolute inset-0 pointer-events-none bg-slate-900/20">
+                  <div class="scan-line-active absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-fresh-emerald to-transparent shadow-[0_0_12px_#10B981]"></div>
+                </div>
+              </div>
+            </div>
+
+            <p id="canvasHint" class="hidden text-xs text-on-surface-variant"></p>
+          </div>
+
+          <!-- Run Action Bar -->
+          <div class="flex items-center justify-between gap-3 pt-2 border-t border-outline">
+            <span id="modeActionHint" class="text-xs text-on-surface-variant">Analisis gabungan: Patch Kulit + Mata Ikan</span>
+            <button type="button" id="btnDetect" disabled class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-gradient-to-r from-primary to-secondary text-on-primary text-sm font-semibold shadow-sm disabled:opacity-45 disabled:cursor-not-allowed hover:opacity-95 transition-opacity shrink-0">
+              <span class="material-symbols-outlined text-lg" aria-hidden="true">play_arrow</span>
+              <span>Cek Kesegaran Sekarang</span>
+            </button>
+          </div>
+
+          <div id="errorBox" class="hidden p-3 rounded-md bg-error-container border border-outline text-xs font-semibold text-on-error-container"></div>
+        </article>
+      </div>
+
+      <!-- Right Column (Results Dashboard) -->
+      <div class="lg:col-span-5 flex flex-col gap-4">
+
+        <!-- Idle State -->
+        <article id="stateIdle" class="bg-surface-container border border-outline rounded-lg p-6 shadow-sm flex flex-col gap-4">
+          <img src="/static/images/photo_guide.png" alt="Ilustrasi panduan foto ikan" class="w-full h-44 object-cover rounded-md border border-outline" />
+          <div class="flex flex-col gap-1">
+            <h2 class="font-headline text-lg font-bold text-on-surface">Siap Memeriksa Kesegaran</h2>
+            <p class="text-sm text-on-surface-variant">Unggah foto ikan utuh pada panel di sebelah kiri. Sistem akan menilai kesegaran dari kulit badan dan mata ikan secara bersamaan.</p>
+          </div>
+          <ul class="text-xs text-on-surface-variant space-y-1.5 border-t border-outline pt-3">
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>Pastikan badan dan mata ikan terlihat jelas tanpa bayangan gelap.</li>
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>Setelah hasil muncul, klik kotak patch untuk melihat potongan kulitnya.</li>
+          </ul>
+        </article>
+
+        <!-- Loading State -->
+        <article id="stateLoading" class="hidden bg-surface-container border border-outline rounded-lg p-6 shadow-sm flex flex-col gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+            <h2 class="font-headline text-base font-bold text-on-surface">Sedang Menganalisis Kesegaran...</h2>
+          </div>
+          <div class="flex flex-col gap-2 text-xs text-on-surface-variant">
+            <div class="flex items-center gap-2 font-semibold text-primary">1. Segmentasi badan &amp; pengambilan patch kulit</div>
+            <div class="flex items-center gap-2">2. Deteksi &amp; evaluasi kejernihan mata ikan</div>
+            <div class="flex items-center gap-2">3. Penggabungan skor kesegaran Kulit + Mata</div>
+          </div>
+        </article>
+
+        <!-- Result State -->
+        <div id="stateResult" class="hidden flex flex-col gap-4">
+
+          <!-- Overall Freshness Card -->
+          <article id="overallCard" class="bg-surface-container border border-outline rounded-lg p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wide">Hasil Kesegaran Gabungan</span>
+                <div class="flex items-center gap-2.5">
+                  <span id="resultBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-bold bg-success-container text-on-success-container">Segar</span>
+                  <span id="processingBadge" class="text-xs text-on-surface-variant tabular-nums">0 ms</span>
+                </div>
+                <p id="fusionNote" class="text-xs text-on-surface-variant"></p>
+              </div>
+
+              <!-- Circular Gauge -->
+              <div class="relative w-20 h-20 shrink-0">
+                <svg class="w-full h-full -rotate-90" viewBox="0 0 36 36">
+                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="#E2E8F0" stroke-width="3"></circle>
+                  <circle id="gaugeCircle" cx="18" cy="18" r="15.5" fill="none" stroke="#10B981" stroke-width="3" stroke-dasharray="97.4" stroke-dashoffset="97.4" stroke-linecap="round" class="transition-all duration-500"></circle>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="gaugeText" class="text-base font-bold text-on-surface tabular-nums">0%</span>
+                </div>
+              </div>
+            </div>
+
+            <p id="resultRecommendation" class="text-sm text-on-surface bg-surface-container-low border border-outline rounded-md p-3"></p>
+
+            <!-- 3 Probability Bars -->
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between text-xs font-semibold"><span>Segar</span><span id="probSegarText" class="tabular-nums">0%</span></div>
+                <div class="h-2 rounded-full bg-surface-container-low overflow-hidden"><div id="probSegarBar" class="h-full bg-fresh-emerald rounded-full transition-all duration-500" style="width:0%"></div></div>
+              </div>
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between text-xs font-semibold"><span>Kurang Segar</span><span id="probKurangText" class="tabular-nums">0%</span></div>
+                <div class="h-2 rounded-full bg-surface-container-low overflow-hidden"><div id="probKurangBar" class="h-full bg-less-fresh-amber rounded-full transition-all duration-500" style="width:0%"></div></div>
+              </div>
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between text-xs font-semibold"><span>Busuk</span><span id="probBusukText" class="tabular-nums">0%</span></div>
+                <div class="h-2 rounded-full bg-surface-container-low overflow-hidden"><div id="probBusukBar" class="h-full bg-spoiled-rose rounded-full transition-all duration-500" style="width:0%"></div></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Sub-card: Rincian Kulit & Mata -->
+          <article id="skinEyeCard" class="bg-surface-container border border-outline rounded-lg p-5 shadow-sm flex flex-col gap-4">
+            <h3 class="font-headline text-base font-bold text-on-surface">Rincian Analisis Kulit &amp; Mata</h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <!-- Skin summary -->
+              <div class="p-3 rounded-md bg-surface-container-low border border-outline flex flex-col gap-1">
+                <span class="text-xs font-semibold text-on-surface-variant">Analisis Patch Kulit</span>
+                <div class="flex items-baseline justify-between">
+                  <span id="skinLabelText" class="text-sm font-bold text-on-surface">-</span>
+                  <span id="skinConfText" class="text-xs font-semibold text-primary tabular-nums">-</span>
+                </div>
+                <span id="skinMetaText" class="text-[11px] text-on-surface-variant tabular-nums"></span>
+                <span id="skinDescText" class="text-[11px] text-on-surface-variant line-clamp-2"></span>
+              </div>
+
+              <!-- Eye summary -->
+              <div class="p-3 rounded-md bg-surface-container-low border border-outline flex items-center gap-3">
+                <img id="eyeCropThumb" src="" alt="Area mata" class="hidden w-12 h-12 rounded-md object-cover border border-outline shrink-0" />
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="text-xs font-semibold text-on-surface-variant">Analisis Mata</span>
+                  <div class="flex items-baseline gap-2">
+                    <span id="eyeLabelText" class="text-sm font-bold text-on-surface">-</span>
+                    <span id="eyeConfText" class="text-xs font-semibold text-primary tabular-nums">-</span>
+                  </div>
+                  <span id="eyeDescText" class="text-[11px] text-on-surface-variant line-clamp-2"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Patch Inspector with Live Cropped Patch Preview -->
+            <div id="patchInspector" class="hidden p-3.5 rounded-md bg-primary-container/50 border border-outline flex items-center gap-3.5">
+              <canvas id="patchPreviewCanvas" width="96" height="96" class="w-20 h-20 rounded-md border-2 border-primary bg-surface-container shrink-0 object-cover"></canvas>
+              <div class="flex-1 flex flex-col gap-1 text-xs min-w-0">
+                <div class="flex items-center justify-between gap-2 font-bold">
+                  <span id="patchInsTitle" class="text-on-surface">Patch #1</span>
+                  <span id="patchInsBadge" class="text-primary">Segar</span>
+                </div>
+                <p class="text-[11px] text-on-surface-variant">Potongan kulit pada kotak yang dipilih:</p>
+                <div class="flex flex-wrap gap-x-3 gap-y-1 text-on-surface-variant tabular-nums pt-0.5">
+                  <span>Segar: <strong id="patchInsSegar" class="text-on-surface">0%</strong></span>
+                  <span>Kurang: <strong id="patchInsKurang" class="text-on-surface">0%</strong></span>
+                  <span>Busuk: <strong id="patchInsBusuk" class="text-on-surface">0%</strong></span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Action Buttons -->
+          <div class="flex items-center gap-2.5">
+            <button type="button" id="btnCopyResult" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded bg-surface-container border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">
+              <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">content_copy</span>
+              <span>Salin Ringkasan</span>
+            </button>
+            <button type="button" id="btnDownloadReport" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded bg-surface-container border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">
+              <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">download</span>
+              <span>Unduh Laporan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Recent Inspections Strip (Hidden for guests) -->
+    <section id="recentHistorySection" class="hidden bg-surface-container border border-outline rounded-lg p-5 shadow-sm flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-headline text-base font-bold text-on-surface">Riwayat Pemeriksaan Kesegaran Terakhir</h2>
+        <a href="/history" class="text-xs font-semibold text-primary hover:underline">Lihat Semua</a>
+      </div>
+      <div id="recentHistoryList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-on-surface-variant">
+        <span>Memuat riwayat...</span>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-md bg-on-surface text-surface-container text-xs font-semibold shadow-lg"></div>
+
+  <script src="/static/js/nav-auth.js?v=4"></script>
+  <script src="/static/js/user-app.js?v=7"></script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ukur Dimensi Ikan (ArUco) — AquaLens</title>
+  <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#066C79" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="/static/js/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1!important; vertical-align:middle; overflow:hidden; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 h-16 bg-surface-container/90 backdrop-blur-md border-b border-outline">
+    <div class="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a href="/" class="flex items-center shrink-0 focus:outline-none focus:ring-2 focus:ring-primary rounded">
+          <img src="/static/images/logo_aqualens.png" alt="AquaLens" class="h-9 w-auto object-contain" />
+        </a>
+        <span class="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-xs font-semibold">Ukur Ikan ArUco</span>
+      </div>
+
+      <nav aria-label="Navigasi Utama" class="hidden md:flex items-center gap-7">
+        <a href="/" class="text-sm font-semibold text-on-surface-variant hover:text-primary transition-colors">Beranda</a>
+        <a href="/app" class="text-sm font-semibold text-on-surface-variant hover:text-primary transition-colors">Kesegaran Ikan</a>
+        <a href="/size" aria-current="page" class="text-sm font-semibold text-primary">Ukur Ikan</a>
+        <a href="/history" class="text-sm font-semibold text-on-surface-variant hover:text-primary transition-colors">Riwayat</a>
+      </nav>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div id="serverStatus" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-low border border-outline text-xs font-semibold text-on-surface-variant">
+          <span class="w-2 h-2 rounded-full bg-less-fresh-amber" aria-hidden="true"></span>
+          <span>Memeriksa model...</span>
+        </div>
+        <div id="navUserSlot"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+
+    <!-- Page Header -->
+    <section class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 class="font-headline text-2xl font-bold text-on-surface">Pengukuran Ukuran &amp; Dimensi Ikan (ArUco)</h1>
+        <p class="text-sm text-on-surface-variant">Halaman khusus untuk menghitung panjang, lebar badan (cm), kategori ukuran, dan estimasi bobot menggunakan kalibrasi marker ArUco.</p>
+      </div>
+      <a href="/app" class="inline-flex items-center gap-1.5 self-start sm:self-auto px-3.5 py-2 rounded bg-surface-container border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">
+        <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">verified</span>
+        <span>Pindah ke Cek Kesegaran</span>
+      </a>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 items-start gap-6">
+
+      <!-- Left Column (Sticky Canvas) -->
+      <div class="lg:col-span-7 lg:sticky lg:top-20 flex flex-col gap-4">
+        <article class="bg-surface-container border border-outline rounded-lg p-4 sm:p-5 shadow-sm flex flex-col gap-4">
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-outline">
+            <span class="text-xs font-semibold text-on-surface-variant">Kanvas Pengukuran ArUco</span>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btnToggleRoi" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">crop</span>
+                <span>Tandai Area Ikan</span>
+              </button>
+              <button type="button" id="btnClearRoi" class="hidden px-2.5 py-1.5 rounded border border-outline text-xs font-semibold text-error hover:bg-error-container">Hapus Area</button>
+              <button type="button" id="btnReset" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">refresh</span>
+                <span>Ganti Foto</span>
+              </button>
+            </div>
+          </div>
+
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/bmp" class="hidden" />
+          <div id="dropzone" class="border-2 border-dashed border-outline-strong rounded-md bg-surface-container-low p-8 sm:p-10 text-center cursor-pointer hover:border-primary hover:bg-primary-container/25 transition-colors flex flex-col items-center gap-3">
+            <div class="w-12 h-12 rounded-full bg-primary-container text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-2xl" aria-hidden="true">qr_code_2</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <p class="text-sm font-semibold text-on-surface">Seret foto ikan + marker ArUco ke sini atau klik untuk memilih berkas</p>
+              <p class="text-xs text-on-surface-variant">Mendukung JPG, PNG, WEBP hingga 10 MB, atau tempel gambar dengan Ctrl+V</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <button type="button" id="btnChooseFile" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary text-xs font-semibold hover:opacity-95">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">upload_file</span>
+                <span>Pilih Foto</span>
+              </button>
+              <button type="button" id="btnOpenCamera" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-surface-container border border-outline-strong text-on-surface text-xs font-semibold hover:bg-surface-container-low">
+                <span class="material-symbols-outlined text-sm text-primary" aria-hidden="true">photo_camera</span>
+                <span>Buka Kamera</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Camera Box -->
+          <div id="cameraBox" class="hidden flex flex-col gap-3">
+            <div class="relative rounded-md overflow-hidden border border-outline bg-slate-900 aspect-video flex items-center justify-center">
+              <video id="cameraVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+              <div class="pointer-events-none absolute inset-6 border-2 border-dashed border-white/60 rounded-lg"></div>
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <button type="button" id="btnCloseCamera" class="px-4 py-2 rounded border border-outline-strong text-xs font-semibold text-on-surface hover:bg-surface-container-low">Tutup Kamera</button>
+              <button type="button" id="btnCapture" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary text-xs font-semibold">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">camera</span>
+                <span>Ambil Foto</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Preview Canvas -->
+          <div id="previewBox" class="hidden flex flex-col gap-3">
+            <div class="w-full flex justify-center rounded-md overflow-hidden border border-outline bg-slate-950/5">
+              <div id="canvasStage" class="relative inline-block max-w-full select-none leading-none">
+                <img id="previewImage" src="" alt="Pratinjau foto ukuran ikan" class="block max-h-[480px] w-auto max-w-full h-auto" />
+                <svg id="sizeSvgLayer" viewBox="0 0 100 100" preserveAspectRatio="none" class="hidden absolute inset-0 w-full h-full pointer-events-none"></svg>
+                <div id="roiLayer" class="hidden absolute inset-0 cursor-crosshair bg-slate-900/15">
+                  <div id="roiBox" class="hidden absolute border-2 border-dashed border-coral-accent bg-coral-accent/15"></div>
+                </div>
+              </div>
+            </div>
+            <p id="canvasHint" class="hidden text-xs text-on-surface-variant"></p>
+          </div>
+
+          <!-- Auto Measure Action Bar -->
+          <div class="flex items-center justify-between gap-3 pt-2 border-t border-outline">
+            <span class="text-xs text-on-surface-variant">Deteksi skala otomatis — cukup unggah atau potret ikan.</span>
+            <button type="button" id="btnMeasure" disabled class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-gradient-to-r from-primary to-secondary text-on-primary text-sm font-semibold shadow-sm disabled:opacity-45 disabled:cursor-not-allowed hover:opacity-95 shrink-0">
+              <span class="material-symbols-outlined text-lg" aria-hidden="true">straighten</span>
+              <span>Ukur Ikan Sekarang</span>
+            </button>
+          </div>
+
+          <div id="errorBox" class="hidden p-3 rounded-md bg-error-container border border-outline text-xs font-semibold text-on-error-container"></div>
+        </article>
+      </div>
+
+      <!-- Right Column (Measurement Results) -->
+      <div class="lg:col-span-5 flex flex-col gap-4">
+        <article id="stateIdle" class="bg-surface-container border border-outline rounded-lg p-6 shadow-sm flex flex-col gap-3">
+          <h2 class="font-headline text-lg font-bold text-on-surface">Siap Mengukur Ukuran Ikan</h2>
+          <p class="text-sm text-on-surface-variant">Unggah atau potret foto ikan dari atas. Sistem akan mendeteksi ukuran panjang, lebar badan (cm), kategori, dan estimasi bobot secara otomatis.</p>
+          <ul class="text-xs text-on-surface-variant space-y-1.5 border-t border-outline pt-3">
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>Letakkan ikan utuh di permukaan yang rata dan terang.</li>
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>Ambil foto tegak lurus dari atas agar proporsi tubuh akurat.</li>
+          </ul>
+        </article>
+
+        <article id="stateResult" class="hidden bg-surface-container border border-outline rounded-lg p-5 shadow-sm flex flex-col gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-headline text-lg font-bold text-on-surface">Hasil Pengukuran Dimensi</h2>
+            <span id="calibrationBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-success-container text-on-success-container">Kalibrasi ArUco</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-md bg-surface-container-low border border-outline flex flex-col">
+              <span class="text-[11px] text-on-surface-variant">Panjang Total</span>
+              <span id="sizeLengthText" class="text-xl font-bold text-on-surface tabular-nums">0 cm</span>
+            </div>
+            <div class="p-3.5 rounded-md bg-surface-container-low border border-outline flex flex-col">
+              <span class="text-[11px] text-on-surface-variant">Lebar Badan</span>
+              <span id="sizeWidthText" class="text-xl font-bold text-on-surface tabular-nums">0 cm</span>
+            </div>
+            <div class="p-3.5 rounded-md bg-surface-container-low border border-outline flex flex-col">
+              <span class="text-[11px] text-on-surface-variant">Estimasi Bobot</span>
+              <span id="sizeWeightText" class="text-xl font-bold text-on-surface tabular-nums">0 g</span>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-md bg-surface-container-low border border-outline flex flex-col gap-1 text-xs">
+            <div>Kategori Ukuran: <strong id="sizeCategoryText" class="text-on-surface">-</strong></div>
+            <div class="text-on-surface-variant">Luas Kontur: <span id="sizeAreaText" class="tabular-nums font-semibold">-</span> • Waktu proses: <span id="sizeMsText" class="tabular-nums font-semibold">-</span></div>
+          </div>
+
+          <div id="sizeWarningBox" class="hidden p-3 rounded-md bg-warning-container text-on-warning-container text-xs font-semibold"></div>
+        </article>
+      </div>
+
+    </section>
+  </main>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-md bg-on-surface text-surface-container text-xs font-semibold shadow-lg"></div>
+  <script src="/static/js/nav-auth.js?v=4"></script>
+  <script src="/static/js/size-app.js?v=5"></script>
+</body>
+</html>
