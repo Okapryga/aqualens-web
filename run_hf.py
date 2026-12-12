@@ -1,5 +1,5 @@
 """
-Entrypoint khusus untuk Hugging Face Spaces (SDK Gradio Blank).
+Entrypoint khusus untuk Hugging Face Spaces (SDK Gradio Blank / ZeroGPU).
 Menjalankan aplikasi FastAPI AquaLens AI secara penuh pada port 7860.
 """
 
@@ -7,6 +7,15 @@ from __future__ import annotations
 
 import os
 import uvicorn
+
+try:
+    import spaces
+
+    @spaces.GPU
+    def _hf_zerogpu_ready() -> bool:
+        return True
+except ImportError:
+    pass
 
 from app.main import app
 
