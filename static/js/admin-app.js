@@ -72,9 +72,8 @@ async function loadAnalytics() {
       window.location.href = "/login";
       return;
     }
-    const rawText = await res.text();
-    let data = {};
-    try { data = JSON.parse(rawText); } catch { throw new Error("Respons server tidak valid."); }
+    const rawText = await window.AquaUtils.parseJsonSafe(res, "Respons server tidak valid.");
+    const data = rawText;
     if (!res.ok) throw new Error(data.detail || "Gagal memuat data.");
 
     const k = data.kpis || {};
@@ -158,7 +157,7 @@ async function loadAnalytics() {
         : "Database: SQLite Lokal";
     }
     if (adminUsersBody) {
-      const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      const esc = window.AquaUtils.escapeHtml;
       const users = data.users || [];
       if (!users.length) {
         adminUsersBody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-on-surface-variant">Belum ada akun terdaftar.</td></tr>';
@@ -196,7 +195,7 @@ async function loadAnalytics() {
 
     // Logs table
     const logs = data.recent_logs || [];
-    const escLog = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const escLog = window.AquaUtils.escapeHtml;
     if (!logs.length) {
       adminLogsBody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-on-surface-variant">Belum ada log inspeksi.</td></tr>';
     } else {
@@ -226,7 +225,7 @@ async function loadAnalytics() {
       }).join("");
     }
   } catch (err) {
-    const safeMsg = String(err.message || "Kesalahan jaringan").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const safeMsg = window.AquaUtils.escapeHtml(err.message || "Kesalahan jaringan");
     adminLogsBody.innerHTML = `<tr><td colspan="10" class="py-6 text-center text-error">Gagal memuat analitik: ${safeMsg}</td></tr>`;
   }
 }
@@ -279,9 +278,7 @@ if (addAdminForm) {
         password: document.getElementById("newAdminPassword").value,
       }),
     });
-    const rawText = await res.text();
-    let data = {};
-    try { data = JSON.parse(rawText); } catch { data = { detail: "Respons server tidak valid." }; }
+    const data = await window.AquaUtils.parseJsonSafe(res, "Respons server tidak valid.");
     addAdminMsg.classList.remove("hidden");
     if (res.ok) {
       addAdminMsg.className = "mt-2 text-xs font-semibold text-success";

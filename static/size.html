@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#066C79" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
+  <script src="/static/js/utils.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <style>
@@ -148,7 +149,7 @@
       <div class="lg:col-span-5 flex flex-col gap-4">
         <article id="stateIdle" class="bg-surface-container border border-outline rounded-lg p-6 shadow-sm flex flex-col gap-3">
           <h2 class="font-headline text-lg font-bold text-on-surface">Siap Mengukur Ukuran Ikan</h2>
-          <p class="text-sm text-on-surface-variant">Unggah atau potret foto ikan dari atas. Sistem akan mendeteksi ukuran panjang, lebar badan (cm), kategori, dan estimasi bobot secara otomatis.</p>
+          <p class="text-sm text-on-surface-variant">Unggah atau potret foto ikan dari atas. Sistem akan mendeteksi panjang total, lebar badan (cm), dan kategori ukuran secara otomatis.</p>
           <ul class="text-xs text-on-surface-variant space-y-1.5 border-t border-outline pt-3">
             <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>Letakkan ikan utuh di permukaan yang rata dan terang.</li>
             <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>Ambil foto tegak lurus dari atas agar proporsi tubuh akurat.</li>
@@ -161,18 +162,14 @@
             <span id="calibrationBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-success-container text-on-success-container">Kalibrasi ArUco</span>
           </div>
 
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 gap-3">
             <div class="p-3.5 rounded-md bg-surface-container-low border border-outline flex flex-col">
               <span class="text-[11px] text-on-surface-variant">Panjang Total</span>
-              <span id="sizeLengthText" class="text-xl font-bold text-on-surface tabular-nums">0 cm</span>
+              <span id="sizeLengthText" class="text-2xl font-bold text-on-surface tabular-nums">0 cm</span>
             </div>
             <div class="p-3.5 rounded-md bg-surface-container-low border border-outline flex flex-col">
               <span class="text-[11px] text-on-surface-variant">Lebar Badan</span>
-              <span id="sizeWidthText" class="text-xl font-bold text-on-surface tabular-nums">0 cm</span>
-            </div>
-            <div class="p-3.5 rounded-md bg-surface-container-low border border-outline flex flex-col">
-              <span class="text-[11px] text-on-surface-variant">Estimasi Bobot</span>
-              <span id="sizeWeightText" class="text-xl font-bold text-on-surface tabular-nums">0 g</span>
+              <span id="sizeWidthText" class="text-2xl font-bold text-on-surface tabular-nums">0 cm</span>
             </div>
           </div>
 
@@ -189,7 +186,7 @@
   </main>
 
   <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-md bg-on-surface text-surface-container text-xs font-semibold shadow-lg"></div>
-  <script src="/static/js/nav-auth.js?v=4"></script>
-  <script src="/static/js/size-app.js?v=5"></script>
+  <script src="/static/js/nav-auth.js?v=5"></script>
+  <script src="/static/js/size-app.js?v=6"></script>
 </body>
 </html>

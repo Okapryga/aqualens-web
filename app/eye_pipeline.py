@@ -1,9 +1,11 @@
 """
-Modul 2 — Pipeline Deteksi Kesegaran Mata Ikan (Eye Freshness).
+Modul 2 — Pipeline Deteksi Kesegaran Mata Ikan (Eye Freshness v3 + MobileNetV2 Gatekeeper).
 Mendukung 3 arsitektur terlatih di models/eye/:
-  - efficientnet_b0_best_v2.pth
-  - mobilenet_v2_best_v2.pth
-  - resnet50_best_v2.pth
+  - efficientnet_b0_best_v3.pth
+  - mobilenet_v2_best_v3.pth
+  - resnet50_best_v3.pth
+Ditambah gatekeeper khusus mata ikan:
+  - mobilenet_v2_gate_best.pth (fish_eye vs not_fish_eye, threshold 0.75)
 Serta mode Ensemble (rata-rata probabilitas 3 model).
 """
 
@@ -207,11 +209,81 @@ def _encode_thumb_b64(bgr: np.ndarray, size: int = 240) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
 
 
+GATE_WEIGHT_FILENAME = "mobilenet_v2_gate_best.pth"
+GATE_FISH_EYE_CLASS = "fish_eye"
+GATE_CONFIDENCE_THRESHOLD = 0.75
+GATE_REJECTION_MESSAGE = (
+    "Gambar ditolak: foto yang diunggah bukan citra mata ikan. "
+    "Silakan unggah foto close-up mata ikan."
+)
+
+
+def _load_checkpoint(path: Path, device: torch.device) -> Any:
+    try:
+        return torch.load(path, map_location=device, weights_only=True)
+    except Exception:
+        return torch.load(path, map_location=device, weights_only=False)
+
+
+def _extract_state_dict(checkpoint: Any) -> dict[str, torch.Tensor]:
+    if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
+        sd = checkpoint["model_state_dict"]
+    elif isinstance(checkpoint, dict) and "state_dict" in checkpoint:
+        sd = checkpoint["state_dict"]
+    elif isinstance(checkpoint, dict):
+        sd = checkpoint
+    else:
+        raise ValueError("Format checkpoint model mata tidak dikenali.")
+    return {(k[7:] if k.startswith("module.") else k): v for k, v in sd.items()}
+
+
+class EyeGatekeeperModel:
+    """Gatekeeper biner MobileNetV2 (fish_eye vs not_fish_eye) untuk validasi citra mata ikan."""
+
+    def __init__(self, eye_dir: Path, device: torch.device) -> None:
+        self.device = device
+        self.weight_path = eye_dir / GATE_WEIGHT_FILENAME
+        self.model: nn.Module | None = None
+        self.fish_eye_idx: int = 0
+
+        if not self.weight_path.is_file():
+            return
+
+        ckpt = _load_checkpoint(self.weight_path, device)
+        sd = _extract_state_dict(ckpt)
+        if isinstance(ckpt, dict) and isinstance(ckpt.get("class_to_idx"), dict):
+            c2i = {str(k): int(v) for k, v in ckpt["class_to_idx"].items()}
+            if GATE_FISH_EYE_CLASS in c2i:
+                self.fish_eye_idx = c2i[GATE_FISH_EYE_CLASS]
+
+        net = models.mobilenet_v2(weights=None)
+        net.classifier[1] = nn.Linear(net.last_channel, 2)
+        net.load_state_dict(sd, strict=True)
+        net.eval().to(device)
+        self.model = net
+
+    @property
+    def is_ready(self) -> bool:
+        return self.model is not None
+
+    @torch.no_grad()
+    def check(self, input_tensor: torch.Tensor) -> tuple[bool, float]:
+        """Mengembalikan (passed, fish_eye_prob)."""
+        if self.model is None:
+            return True, 1.0
+        logits = self.model(input_tensor)
+        probs = torch.softmax(logits, dim=1)[0]
+        pred_idx = int(torch.argmax(probs).item())
+        fish_eye_prob = float(probs[self.fish_eye_idx].item())
+        passed = (pred_idx == self.fish_eye_idx) and (fish_eye_prob >= GATE_CONFIDENCE_THRESHOLD)
+        return passed, fish_eye_prob
+
+
 class EyeFreshnessPredictor(BaseFishPredictor):
     MODEL_SPECS = [
-        ("efficientnet_b0", "efficientnet_b0_best_v2.pth", "EfficientNet-B0 (Mata)"),
-        ("mobilenet_v2", "mobilenet_v2_best_v2.pth", "MobileNetV2 (Mata)"),
-        ("resnet50", "resnet50_best_v2.pth", "ResNet50 (Mata)"),
+        ("efficientnet_b0", "efficientnet_b0_best_v3.pth", "EfficientNet-B0 v3 (Mata)"),
+        ("mobilenet_v2", "mobilenet_v2_best_v3.pth", "MobileNetV2 v3 (Mata)"),
+        ("resnet50", "resnet50_best_v3.pth", "ResNet50 v3 (Mata)"),
     ]
 
     def __init__(self, eye_dir: Path):
@@ -226,14 +298,16 @@ class EyeFreshnessPredictor(BaseFishPredictor):
 
         self.models_map: dict[str, nn.Module] = {}
         self.model_labels: dict[str, str] = {}
+        self.gate_model = EyeGatekeeperModel(eye_dir, self.device)
 
         if eye_dir.is_dir():
             for arch, fname, label in self.MODEL_SPECS:
                 fpath = eye_dir / fname
                 if fpath.is_file():
                     net = _build_eye_net(arch, len(self.class_names))
-                    sd = torch.load(fpath, map_location=self.device, weights_only=True)
-                    net.load_state_dict(sd)
+                    ckpt = _load_checkpoint(fpath, self.device)
+                    sd = _extract_state_dict(ckpt)
+                    net.load_state_dict(sd, strict=True)
                     net.eval().to(self.device)
                     self.models_map[arch] = net
                     self.model_labels[arch] = label
@@ -243,12 +317,16 @@ class EyeFreshnessPredictor(BaseFishPredictor):
         return len(self.models_map) > 0
 
     @property
+    def gate_ready(self) -> bool:
+        return self.gate_model.is_ready
+
+    @property
     def available_engines(self) -> list[dict[str, str]]:
         engines = []
         if len(self.models_map) > 1:
             engines.append({
                 "id": "ensemble",
-                "name": f"Ensemble {len(self.models_map)} Model Mata (Rekomendasi)",
+                "name": f"Ensemble {len(self.models_map)} Model Mata v3 (Rekomendasi)",
             })
         for arch, label in self.model_labels.items():
             engines.append({"id": arch, "name": label})
@@ -260,6 +338,7 @@ class EyeFreshnessPredictor(BaseFishPredictor):
         raw_bytes: bytes,
         roi_pct: tuple[float, float, float, float] | None = None,
         engine: str | None = None,
+        strict_gate: bool = False,
     ) -> dict[str, Any]:
         if not self.is_available:
             raise RuntimeError("Model mata ikan belum tersedia di folder models/eye/.")
@@ -270,6 +349,10 @@ class EyeFreshnessPredictor(BaseFishPredictor):
 
         rgb = cv2.cvtColor(eye_crop, cv2.COLOR_BGR2RGB)
         tensor = self.eval_tf(Image.fromarray(rgb)).unsqueeze(0).to(self.device)
+
+        gate_passed, gate_prob = self.gate_model.check(tensor)
+        if strict_gate and self.gate_model.is_ready and not gate_passed:
+            raise ValueError(GATE_REJECTION_MESSAGE)
 
         chosen = (engine or ("ensemble" if len(self.models_map) > 1 else next(iter(self.models_map)))).lower()
         per_model_scores: dict[str, dict[str, Any]] = {}
@@ -287,7 +370,7 @@ class EyeFreshnessPredictor(BaseFishPredictor):
                     "confidence": round(float(p[idx_m]) * 100, 1),
                 }
             probs = probs_sum / len(self.models_map)
-            model_used = f"Ensemble {len(self.models_map)} Model Mata"
+            model_used = f"Ensemble {len(self.models_map)} Model Mata v3"
         else:
             net = self.models_map[chosen]
             probs = torch.softmax(net(tensor), dim=1).cpu().numpy()[0]
@@ -308,6 +391,8 @@ class EyeFreshnessPredictor(BaseFishPredictor):
                 name: round(float(probs[i]) * 100, 1)
                 for i, name in enumerate(self.class_names)
             },
+            "eye_gate_passed": gate_passed,
+            "eye_gate_confidence": round(gate_prob * 100, 1),
             "eye_box": eye_box,
             "eye_crop_image": _encode_thumb_b64(eye_crop, 240),
             "crop_mode": crop_mode,

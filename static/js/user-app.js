@@ -27,7 +27,9 @@ const roiLayer = document.getElementById("roiLayer");
 const roiBox = document.getElementById("roiBox");
 const scanOverlay = document.getElementById("scanOverlay");
 
+const areaToolsBar = document.getElementById("areaToolsBar");
 const btnToggleRoi = document.getElementById("btnToggleRoi");
+const btnPlaceEye = document.getElementById("btnPlaceEye");
 const btnClearRoi = document.getElementById("btnClearRoi");
 const btnReset = document.getElementById("btnReset");
 const btnDetect = document.getElementById("btnDetect");
@@ -152,7 +154,7 @@ async function loadRecentHistory() {
       recentHistoryList.innerHTML = '<span class="text-xs text-on-surface-variant col-span-full">Belum ada riwayat pemeriksaan kesegaran di akun Anda.</span>';
       return;
     }
-    const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const esc = window.AquaUtils.escapeHtml;
     recentHistoryList.innerHTML = items.map((it) => {
       const lbl = it.overall_label === "segar" ? "Segar" : it.overall_label === "kurang_segar" ? "Kurang Segar" : "Busuk";
       const badgeCls = labelBadgeClasses(it.overall_label);
@@ -175,6 +177,33 @@ async function loadRecentHistory() {
   }
 }
 
+const speciesScopeText = document.getElementById("speciesScopeText");
+
+function syncModeControls() {
+  if (modeActionHint) {
+    if (selectedFreshMode === "eye") {
+      modeActionHint.textContent = "Fokus mata ikan (close-up atau geser bulatan biru ke mata)";
+    } else if (selectedFreshMode === "skin") {
+      modeActionHint.textContent = "Fokus kulit badan (Kembung/Makarel, Nila, Tuna)";
+    } else {
+      modeActionHint.textContent = "Gabungan kulit & mata (Kembung/Makarel, Nila, Tuna)";
+    }
+  }
+  if (speciesScopeText) {
+    if (selectedFreshMode === "eye") {
+      speciesScopeText.innerHTML = 'Mode <strong class="text-on-surface">Khusus Mata</strong> menilai kejernihan kornea dan pupil, sehingga lebih fleksibel digunakan untuk berbagai jenis ikan mentah.';
+    } else {
+      speciesScopeText.innerHTML = 'Analisis kulit saat ini mendukung <strong class="text-on-surface">Ikan Kembung (Makarel)</strong>, <strong class="text-on-surface">Ikan Nila</strong>, dan <strong class="text-on-surface">Ikan Tuna</strong> mentah. Untuk ikan jenis lain (misalnya kakap merah atau lele), pilih mode <strong class="text-on-surface">Khusus Mata</strong> agar hasil lebih akurat.';
+    }
+  }
+  const hasPhoto = Boolean(currentFile);
+  if (areaToolsBar) areaToolsBar.classList.toggle("hidden", !hasPhoto);
+  btnToggleRoi.classList.toggle("hidden", !hasPhoto || selectedFreshMode === "eye");
+  if (btnPlaceEye) {
+    btnPlaceEye.classList.toggle("hidden", !hasPhoto || selectedFreshMode === "skin");
+  }
+}
+
 freshModeTabs.forEach((btn) => {
   btn.addEventListener("click", () => {
     selectedFreshMode = btn.dataset.freshMode;
@@ -182,14 +211,10 @@ freshModeTabs.forEach((btn) => {
       const active = b === btn;
       b.setAttribute("aria-selected", active ? "true" : "false");
       b.className = active
-        ? "fresh-mode-tab px-3.5 py-2 rounded bg-primary text-on-primary text-xs font-semibold whitespace-nowrap transition-colors"
-        : "fresh-mode-tab px-3.5 py-2 rounded text-on-surface-variant hover:bg-surface-container-low text-xs font-semibold whitespace-nowrap transition-colors";
+        ? "fresh-mode-tab px-3 py-2 rounded bg-primary text-on-primary text-xs font-semibold whitespace-nowrap transition-colors"
+        : "fresh-mode-tab px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-low text-xs font-semibold whitespace-nowrap transition-colors";
     });
-    if (modeActionHint) {
-      modeActionHint.textContent = selectedFreshMode === "eye"
-        ? "Mode khusus mata: unggah foto close-up atau tandai bagian mata ikan"
-        : "Analisis gabungan: Patch Kulit + Mata Ikan";
-    }
+    syncModeControls();
   });
 });
 
@@ -322,9 +347,9 @@ function loadSelectedFile(file) {
   previewBox.classList.remove("hidden");
   viewTabs.classList.add("hidden");
   canvasTitle.classList.remove("hidden");
-  btnToggleRoi.classList.remove("hidden");
   btnReset.classList.remove("hidden");
   btnDetect.disabled = false;
+  syncModeControls();
   setActiveView("original");
   setResultView("idle");
 }
@@ -338,14 +363,19 @@ btnReset.addEventListener("click", () => {
   originalImgObj = null;
   overlayUrl = null;
   lastResult = null;
+  manualEyeRoi = null;
   fileInput.value = "";
   clearRoi();
+  eyeLayer.classList.add("hidden");
+  if (btnPlaceEye) btnPlaceEye.classList.remove("bg-primary-container", "text-on-primary-container");
   previewBox.classList.add("hidden");
   cameraBox.classList.add("hidden");
   dropzone.classList.remove("hidden");
   viewTabs.classList.add("hidden");
   canvasTitle.classList.remove("hidden");
   btnToggleRoi.classList.add("hidden");
+  if (btnPlaceEye) btnPlaceEye.classList.add("hidden");
+  if (areaToolsBar) areaToolsBar.classList.add("hidden");
   btnReset.classList.add("hidden");
   btnDetect.disabled = true;
   setResultView("idle");
@@ -357,7 +387,8 @@ btnToggleRoi.addEventListener("click", () => {
     setActiveView("original");
     roiLayer.classList.remove("hidden");
     btnToggleRoi.classList.add("bg-primary-container", "text-on-primary-container");
-    canvasHint.textContent = "Seret kotak di atas badan ikan untuk menandai area secara manual.";
+    if (btnPlaceEye) btnPlaceEye.classList.remove("bg-primary-container", "text-on-primary-container");
+    canvasHint.textContent = "Seret kotak di atas badan ikan untuk menandai area patch kulit secara manual.";
     canvasHint.classList.remove("hidden");
   } else {
     roiLayer.classList.add("hidden");
@@ -365,9 +396,35 @@ btnToggleRoi.addEventListener("click", () => {
   }
 });
 
+if (btnPlaceEye) {
+  btnPlaceEye.addEventListener("click", () => {
+    roiMode = false;
+    roiLayer.classList.add("hidden");
+    btnToggleRoi.classList.remove("bg-primary-container", "text-on-primary-container");
+
+    if (!manualEyeRoi) {
+      manualEyeRoi = { x_pct: 22, y_pct: 36, w_pct: 18, h_pct: 22 };
+    }
+    eyeBbox.style.left = `${manualEyeRoi.x_pct}%`;
+    eyeBbox.style.top = `${manualEyeRoi.y_pct}%`;
+    eyeBbox.style.width = `${manualEyeRoi.w_pct}%`;
+    eyeBbox.style.height = `${manualEyeRoi.h_pct}%`;
+    eyeLayer.classList.remove("hidden");
+    if (eyeLoupe && !lastResult) eyeLoupe.classList.add("hidden");
+    btnPlaceEye.classList.add("bg-primary-container", "text-on-primary-container");
+    btnClearRoi.classList.remove("hidden");
+    canvasHint.textContent = "Geser lingkaran biru (MATA) tepat ke posisi mata ikan, lalu klik Cek Kesegaran Sekarang.";
+    canvasHint.classList.remove("hidden");
+  });
+}
+
 btnClearRoi.addEventListener("click", () => {
   clearRoi();
-  showToast("Area manual dihapus.");
+  manualEyeRoi = null;
+  if (!lastResult) eyeLayer.classList.add("hidden");
+  if (btnPlaceEye) btnPlaceEye.classList.remove("bg-primary-container", "text-on-primary-container");
+  canvasHint.classList.add("hidden");
+  showToast("Area manual direset ke deteksi otomatis.");
 });
 
 function pointerPct(e) {
@@ -439,13 +496,7 @@ btnDetect.addEventListener("click", async () => {
     }
 
     const res = await fetch("/api/predict", { method: "POST", body: fd });
-    const rawText = await res.text();
-    let data = {};
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      throw new Error("Server mengalami gangguan sementara. Silakan coba lagi.");
-    }
+    const data = await window.AquaUtils.parseJsonSafe(res);
     if (!res.ok) throw new Error(data.detail || "Gagal memproses gambar.");
 
     lastResult = data;
@@ -563,7 +614,13 @@ function renderEyeOverlay(eye) {
     startMouse = null;
     if (!currentFile || !manualEyeRoi) return;
 
-    // Re-evaluate eye freshness at the new circle position (~200ms)
+    // Jika belum pernah deteksi, cukup simpan posisi bulatan mata untuk dipakai saat klik Cek Kesegaran
+    if (!lastResult) {
+      showToast("Posisi bulatan mata disimpan. Klik Cek Kesegaran Sekarang.");
+      return;
+    }
+
+    // Jika hasil sudah ada, evaluasi ulang kesegaran mata secara live pada posisi baru (~200ms)
     try {
       const fd = new FormData();
       fd.append("file", currentFile);
@@ -573,9 +630,7 @@ function renderEyeOverlay(eye) {
       fd.append("eye_roi_w", manualEyeRoi.w_pct.toFixed(2));
       fd.append("eye_roi_h", manualEyeRoi.h_pct.toFixed(2));
       const res = await fetch("/api/predict", { method: "POST", body: fd });
-      const rawText = await res.text();
-      let data = {};
-      try { data = JSON.parse(rawText); } catch { return; }
+      const data = await window.AquaUtils.parseJsonSafe(res);
       if (res.ok && data.eye) {
         const eye = data.eye;
         eyeLabelText.textContent = eye.display_label;

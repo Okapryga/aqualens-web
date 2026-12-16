@@ -2,19 +2,25 @@
   const slot = document.getElementById("navUserSlot");
   if (!slot) return;
 
-  function escapeHtml(val) {
-    return String(val ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const { escapeHtml } = window.AquaUtils;
 
   try {
     const res = await fetch("/api/auth/me");
     const data = await res.json();
-    if (!data.authenticated || !data.user) {
+    const isAuth = Boolean(data.authenticated && data.user);
+    const isAdminRole = isAuth && (data.user.role === "admin" || data.user.role === "super_admin");
+
+    document.querySelectorAll("[data-auth-guest-only]").forEach((el) => {
+      el.classList.toggle("hidden", isAuth);
+    });
+    document.querySelectorAll("[data-auth-user-only]").forEach((el) => {
+      el.classList.toggle("hidden", !isAuth);
+    });
+    document.querySelectorAll("[data-auth-admin-only]").forEach((el) => {
+      el.classList.toggle("hidden", !isAdminRole);
+    });
+
+    if (!isAuth) {
       slot.innerHTML = `
         <a href="/login" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-outline-strong bg-surface-container text-xs font-semibold text-on-surface hover:bg-surface-container-low transition-colors">
           <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">account_circle</span>

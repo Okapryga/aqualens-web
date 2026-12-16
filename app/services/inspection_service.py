@@ -119,7 +119,12 @@ class InspectionOrchestrator:
             else None
         )
         eye_res = (
-            self.eye_predictor.predict(raw_bytes, roi_pct=eye_roi_pct, engine=used_eye_engine)
+            self.eye_predictor.predict(
+                raw_bytes,
+                roi_pct=eye_roi_pct,
+                engine=used_eye_engine,
+                strict_gate=(chosen_mode == "eye"),
+            )
             if chosen_mode in ("all", "freshness", "eye") and self.eye_predictor.is_available
             else None
         )

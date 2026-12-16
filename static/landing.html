@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#066C79" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
+  <script src="/static/js/utils.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <style>
@@ -19,8 +20,8 @@
 <body class="bg-surface text-on-surface font-body antialiased min-h-screen flex flex-col">
 
   <!-- Sticky Glassmorphic Top Navigation Bar -->
-  <header class="sticky top-0 z-40 h-16 bg-surface-container/90 backdrop-blur-md border-b border-outline">
-    <div class="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+  <header class="sticky top-0 z-40 bg-surface-container/90 backdrop-blur-md border-b border-outline">
+    <div class="max-w-7xl mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
       <a href="/" class="flex items-center shrink-0 focus:outline-none focus:ring-2 focus:ring-primary rounded">
         <img src="/static/images/logo_aqualens.png" alt="AquaLens" class="h-9 w-auto object-contain" />
       </a>
@@ -36,35 +37,46 @@
         <div id="navUserSlot"></div>
       </div>
     </div>
+    <!-- Mobile Navigation Strip -->
+    <nav aria-label="Navigasi Mobile" class="md:hidden flex items-center justify-around border-t border-outline bg-surface-container px-2 py-2 text-xs font-semibold">
+      <a href="/" aria-current="page" class="text-primary">Beranda</a>
+      <a href="/app" class="text-on-surface-variant hover:text-primary">Kesegaran</a>
+      <a href="/size" class="text-on-surface-variant hover:text-primary">Ukur Ikan</a>
+      <a href="/history" class="text-on-surface-variant hover:text-primary">Riwayat</a>
+    </nav>
   </header>
 
   <main class="flex-1 flex flex-col">
 
-    <!-- Hero Section -->
-    <section class="bg-gradient-to-b from-surface-container to-surface border-b border-outline">
+    <!-- 1. Hero Section -->
+    <section id="hero" class="bg-gradient-to-b from-surface-container to-surface border-b border-outline">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 items-center gap-10">
         <div class="lg:col-span-6 flex flex-col gap-5">
-          <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-semibold">
-            <span class="w-2 h-2 rounded-full bg-fresh-emerald" aria-hidden="true"></span>
-            <span>Inspeksi Kulit, Mata &amp; Ukuran ArUco</span>
-          </div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-primary">
+            Ikan Kembung (Makarel) &bull; Ikan Nila &bull; Ikan Tuna
+          </p>
           <h1 class="font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-tight text-on-surface">
-            Periksa Kesegaran dan Ukuran Ikan Secara Akurat dari Satu Foto
+            Cek Kesegaran &amp; Ukuran Ikan Cukup dari Satu Foto
           </h1>
           <p class="text-base text-on-surface-variant leading-relaxed max-w-xl">
-            Platform inspeksi mutu ikan untuk masyarakat umum dan peneliti. Menggabungkan analisis tekstur kulit, kejernihan mata, serta kalibrasi ukuran otomatis menggunakan marker ArUco.
+            Unggah foto ikan mentah untuk melihat kondisi kulit, kejernihan mata, serta pengukuran panjang dan lebar otomatis. Model kulit dioptimalkan untuk <strong>Ikan Kembung (Makarel)</strong>, <strong>Ikan Nila</strong>, dan <strong>Ikan Tuna</strong>; untuk jenis ikan lain tersedia mode <strong>Khusus Mata</strong>.
           </p>
           <div class="flex flex-wrap items-center gap-3 pt-1">
             <a href="/app" class="inline-flex items-center gap-2 px-5 py-3 rounded bg-gradient-to-r from-primary to-secondary text-on-primary text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity">
               <span class="material-symbols-outlined text-lg" aria-hidden="true">verified</span>
-              <span>Cek Kesegaran (Kulit + Mata)</span>
+              <span>Cek Kesegaran Ikan</span>
             </a>
             <a href="/size" class="inline-flex items-center gap-2 px-5 py-3 rounded bg-surface-container border border-outline-strong text-on-surface text-sm font-semibold hover:bg-surface-container-low transition-colors">
               <span class="material-symbols-outlined text-lg text-primary" aria-hidden="true">straighten</span>
               <span>Ukur Ikan (ArUco)</span>
             </a>
-            <a href="/login" class="inline-flex items-center gap-2 px-4 py-3 rounded bg-surface-container border border-outline-strong text-on-surface text-sm font-semibold hover:bg-surface-container-low transition-colors">
-              <span>Masuk / Daftar Google</span>
+            <a href="/login" data-auth-guest-only class="inline-flex items-center gap-2 px-4 py-3 rounded bg-surface-container border border-outline-strong text-on-surface text-sm font-semibold hover:bg-surface-container-low transition-colors">
+              <span class="material-symbols-outlined text-lg text-primary" aria-hidden="true">login</span>
+              <span>Masuk / Daftar</span>
+            </a>
+            <a href="/history" data-auth-user-only class="hidden inline-flex items-center gap-2 px-4 py-3 rounded bg-surface-container border border-outline-strong text-on-surface text-sm font-semibold hover:bg-surface-container-low transition-colors">
+              <span class="material-symbols-outlined text-lg text-primary" aria-hidden="true">history</span>
+              <span>Riwayat Saya</span>
             </a>
           </div>
         </div>
@@ -85,79 +97,79 @@
       </div>
     </section>
 
-    <!-- 3 Pilar Teknologi -->
-    <section id="fitur" class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-14 flex flex-col gap-8">
+    <!-- 2. Cara Kerja (Alur Cepat 4 Langkah) -->
+    <section id="cara-kerja" class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-14 flex flex-col gap-8">
       <div class="flex flex-col gap-1.5 max-w-2xl">
-        <h2 class="font-headline text-2xl sm:text-3xl font-bold text-on-surface">Tiga Kemampuan Utama dalam Satu Alur</h2>
-        <p class="text-sm sm:text-base text-on-surface-variant">Dirancang agar mudah digunakan masyarakat umum sekaligus menyediakan data terstruktur untuk pemantauan mutu.</p>
+        <h2 class="font-headline text-2xl sm:text-3xl font-bold text-on-surface">Cara Kerja Pemeriksaan</h2>
+        <p class="text-sm sm:text-base text-on-surface-variant">Empat langkah sederhana dari unggah foto hingga laporan kesegaran dan ukuran ikan.</p>
       </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <article class="bg-surface-container border border-outline rounded-lg p-6 shadow-sm flex flex-col gap-3">
-          <div class="w-10 h-10 rounded-md bg-primary-container text-primary flex items-center justify-center">
-            <span class="material-symbols-outlined text-xl" aria-hidden="true">grid_view</span>
-          </div>
-          <h3 class="font-headline text-lg font-bold text-on-surface">Analisis Kulit &amp; Mata Terpadu</h3>
-          <p class="text-sm text-on-surface-variant leading-relaxed">
-            Memeriksa patch kulit badan ikan dan kejernihan kornea mata secara bersamaan untuk menghasilkan status kesegaran gabungan: Segar, Kurang Segar, atau Busuk.
-          </p>
-        </article>
-
-        <article class="bg-surface-container border border-outline rounded-lg p-6 shadow-sm flex flex-col gap-3">
-          <div class="w-10 h-10 rounded-md bg-primary-container text-primary flex items-center justify-center">
-            <span class="material-symbols-outlined text-xl" aria-hidden="true">qr_code_2</span>
-          </div>
-          <h3 class="font-headline text-lg font-bold text-on-surface">Kalibrasi Ukuran ArUco</h3>
-          <p class="text-sm text-on-surface-variant leading-relaxed">
-            Mendeteksi marker ArUco di samping ikan sebagai acuan skala fisik yang presisi untuk menghitung panjang, lebar badan dalam cm, kategori ukuran, dan estimasi bobot.
-          </p>
-        </article>
-
-        <article class="bg-surface-container border border-outline rounded-lg p-6 shadow-sm flex flex-col gap-3">
-          <div class="w-10 h-10 rounded-md bg-primary-container text-primary flex items-center justify-center">
-            <span class="material-symbols-outlined text-xl" aria-hidden="true">monitoring</span>
-          </div>
-          <h3 class="font-headline text-lg font-bold text-on-surface">Dashboard User &amp; Analitik Admin</h3>
-          <p class="text-sm text-on-surface-variant leading-relaxed">
-            Masyarakat umum dapat langsung memeriksa ikan tanpa prosedur rumit, sementara admin memantau statistik harian, keberhasilan ArUco, dan ekspor laporan CSV.
-          </p>
-        </article>
-      </div>
-    </section>
-
-    <!-- Cara Kerja -->
-    <section id="cara-kerja" class="bg-surface-container border-y border-outline py-14">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col gap-8">
-        <div class="flex flex-col gap-1.5">
-          <h2 class="font-headline text-2xl font-bold text-on-surface">Cara Kerja Pemeriksaan</h2>
-          <p class="text-sm text-on-surface-variant">Proses otomatis dari foto hingga laporan kesegaran dan ukuran.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="p-5 rounded-lg bg-surface-container border border-outline shadow-sm flex flex-col gap-2">
+          <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 01</span>
+          <h3 class="font-title text-base font-semibold text-on-surface">Unggah atau Potret</h3>
+          <p class="text-sm text-on-surface-variant">Ambil foto ikan dari atas menggunakan kamera HP/laptop atau pilih berkas foto dari galeri.</p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div class="p-5 rounded-lg bg-surface-container-low border border-outline flex flex-col gap-2">
-            <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 01</span>
-            <h3 class="font-title text-base font-semibold text-on-surface">Unggah atau Potret</h3>
-            <p class="text-sm text-on-surface-variant">Ambil foto ikan dari atas menggunakan kamera atau unggah berkas foto dari perangkat Anda.</p>
-          </div>
-          <div class="p-5 rounded-lg bg-surface-container-low border border-outline flex flex-col gap-2">
-            <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 02</span>
-            <h3 class="font-title text-base font-semibold text-on-surface">Segmentasi &amp; Deteksi Marker</h3>
-            <p class="text-sm text-on-surface-variant">Sistem memisahkan badan ikan, mengenali area mata, dan membaca skala dari marker ArUco.</p>
-          </div>
-          <div class="p-5 rounded-lg bg-surface-container-low border border-outline flex flex-col gap-2">
-            <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 03</span>
-            <h3 class="font-title text-base font-semibold text-on-surface">Evaluasi Gabungan</h3>
-            <p class="text-sm text-on-surface-variant">Model kulit dan model mata menilai kesegaran secara paralel, lalu digabung menjadi skor akhir.</p>
-          </div>
-          <div class="p-5 rounded-lg bg-surface-container-low border border-outline flex flex-col gap-2">
-            <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 04</span>
-            <h3 class="font-title text-base font-semibold text-on-surface">Hasil &amp; Rekomendasi</h3>
-            <p class="text-sm text-on-surface-variant">Tampil status kesegaran, rincian kulit &amp; mata, ukuran dalam cm, serta saran penanganan.</p>
-          </div>
+        <div class="p-5 rounded-lg bg-surface-container border border-outline shadow-sm flex flex-col gap-2">
+          <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 02</span>
+          <h3 class="font-title text-base font-semibold text-on-surface">Pilih Mode &amp; Arahkan Area</h3>
+          <p class="text-sm text-on-surface-variant">Pilih Gabungan, Khusus Kulit, atau Khusus Mata—dan geser bulatan mata atau kotak kulit bila perlu.</p>
+        </div>
+        <div class="p-5 rounded-lg bg-surface-container border border-outline shadow-sm flex flex-col gap-2">
+          <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 03</span>
+          <h3 class="font-title text-base font-semibold text-on-surface">Evaluasi AI Otomatis</h3>
+          <p class="text-sm text-on-surface-variant">Model Hybrid Kulit dan Ensemble 3 CNN Mata v3 menilai kesegaran secara paralel dan tervalidasi.</p>
+        </div>
+        <div class="p-5 rounded-lg bg-surface-container border border-outline shadow-sm flex flex-col gap-2">
+          <span class="text-xs font-bold text-primary tabular-nums">LANGKAH 04</span>
+          <h3 class="font-title text-base font-semibold text-on-surface">Hasil &amp; Rekomendasi</h3>
+          <p class="text-sm text-on-surface-variant">Lihat status kesegaran, potongan patch kulit, zoom mata, ukuran dalam cm, serta saran konsumsi.</p>
         </div>
       </div>
     </section>
 
-    <!-- Panduan Foto & Penempatan ArUco -->
+    <!-- 3. Tiga Kemampuan Utama -->
+    <section id="fitur" class="bg-surface-container border-y border-outline py-14">
+      <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 flex flex-col gap-8">
+        <div class="flex flex-col gap-1.5 max-w-2xl">
+          <h2 class="font-headline text-2xl sm:text-3xl font-bold text-on-surface">Tiga Kemampuan Utama dalam Satu Platform</h2>
+          <p class="text-sm sm:text-base text-on-surface-variant">Dirancang agar mudah digunakan masyarakat umum sekaligus menyediakan data terstruktur untuk pemantauan mutu.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <article class="bg-surface-container-low border border-outline rounded-lg p-6 flex flex-col gap-3">
+            <div class="w-10 h-10 rounded-md bg-primary-container text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-xl" aria-hidden="true">grid_view</span>
+            </div>
+            <h3 class="font-headline text-lg font-bold text-on-surface">Analisis Kulit &amp; Mata Fleksibel</h3>
+            <p class="text-sm text-on-surface-variant leading-relaxed">
+              Periksa patch kulit badan dan kejernihan mata secara bersamaan atau salah satunya saja untuk hasil status: Segar, Kurang Segar, atau Busuk.
+            </p>
+          </article>
+
+          <article class="bg-surface-container-low border border-outline rounded-lg p-6 flex flex-col gap-3">
+            <div class="w-10 h-10 rounded-md bg-primary-container text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-xl" aria-hidden="true">qr_code_2</span>
+            </div>
+            <h3 class="font-headline text-lg font-bold text-on-surface">Kalibrasi Ukuran ArUco</h3>
+            <p class="text-sm text-on-surface-variant leading-relaxed">
+              Mendeteksi marker ArUco di samping ikan sebagai acuan skala fisik presisi untuk menghitung panjang total, lebar badan (cm), dan kategori ukuran ikan.
+            </p>
+          </article>
+
+          <article class="bg-surface-container-low border border-outline rounded-lg p-6 flex flex-col gap-3">
+            <div class="w-10 h-10 rounded-md bg-primary-container text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-xl" aria-hidden="true">monitoring</span>
+            </div>
+            <h3 class="font-headline text-lg font-bold text-on-surface">Riwayat Pribadi &amp; Analitik</h3>
+            <p class="text-sm text-on-surface-variant leading-relaxed">
+              Pengguna dapat langsung memeriksa ikan sebagai tamu atau masuk untuk menyimpan riwayat pribadi, sementara admin memantau log dan ekspor CSV.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Panduan Pengambilan Foto (Persiapan sebelum Deteksi) -->
     <section id="panduan-foto" class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-14">
       <div class="bg-surface-container border border-outline rounded-lg p-6 sm:p-8 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div class="lg:col-span-5">
@@ -170,7 +182,7 @@
             <div class="p-4 rounded-md bg-success-container border border-outline flex flex-col gap-1.5">
               <span class="text-xs font-bold text-on-success-container">DISARANKAN</span>
               <ul class="text-sm text-on-success-container space-y-1 list-disc list-inside">
-                <li>Letakkan ikan utuh di alas polos atau nampan.</li>
+                <li>Letakkan ikan mentah utuh di alas polos atau nampan.</li>
                 <li>Taruh marker ArUco rata di sebelah ikan (tidak miring).</li>
                 <li>Ambil foto tegak lurus dari atas dengan cahaya merata.</li>
               </ul>
@@ -180,14 +192,17 @@
               <ul class="text-sm text-on-error-container space-y-1 list-disc list-inside">
                 <li>Bayangan gelap atau pantulan lampu berlebih di sisik.</li>
                 <li>Marker ArUco terlipat, buram, atau terpotong tepi foto.</li>
-                <li>Ikan bertumpuk dengan ikan lain dalam satu frame.</li>
+                <li>Ikan olahan (goreng/bakar) atau ikan bertumpuk.</li>
               </ul>
             </div>
           </div>
-          <div class="pt-2">
+          <div class="pt-2 flex flex-wrap gap-3">
             <a href="/app" class="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-primary text-on-primary text-sm font-semibold hover:opacity-95 transition-opacity">
-              <span>Buka Workspace Deteksi</span>
+              <span>Mulai Cek Kesegaran</span>
               <span class="material-symbols-outlined text-base" aria-hidden="true">arrow_forward</span>
+            </a>
+            <a href="/size" class="inline-flex items-center gap-2 px-5 py-2.5 rounded border border-outline-strong bg-surface-container text-on-surface text-sm font-semibold hover:bg-surface-container-low transition-colors">
+              <span>Buka Pengukur ArUco</span>
             </a>
           </div>
         </div>
@@ -206,11 +221,11 @@
         <a href="/app" class="hover:text-primary">Kesegaran Ikan</a>
         <a href="/size" class="hover:text-primary">Ukur Ikan (ArUco)</a>
         <a href="/history" class="hover:text-primary">Riwayat</a>
-        <a href="/admin" class="hover:text-primary">Dashboard Admin</a>
+        <a href="/admin" data-auth-admin-only class="hidden hover:text-primary">Dashboard Admin</a>
       </div>
     </div>
   </footer>
 
-  <script src="/static/js/nav-auth.js?v=4"></script>
+  <script src="/static/js/nav-auth.js?v=5"></script>
 </body>
 </html>

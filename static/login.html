@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
+  <script src="/static/js/utils.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 </head>
 <body class="bg-surface text-on-surface font-body antialiased min-h-screen flex items-center justify-center p-4">
@@ -102,10 +103,7 @@
       authAlert.classList.remove("hidden");
     }
 
-    async function parseJsonSafe(res) {
-      const txt = await res.text();
-      try { return JSON.parse(txt); } catch { return { detail: "Server mengalami gangguan sementara." }; }
-    }
+    const { parseJsonSafe } = window.AquaUtils;
 
     function switchTab(mode) {
       authAlert.classList.add("hidden");
@@ -128,6 +126,20 @@
     const qs = new URLSearchParams(window.location.search);
     if (qs.get("google_setup") === "1") googleSetupAlert.classList.remove("hidden");
     if (qs.get("google_error") === "1") showErr("Login Google dibatalkan atau gagal diproses.");
+
+    // Jika sudah login, langsung arahkan ke halaman sesuai role (tidak tampilkan form login ulang)
+    (async function redirectIfLoggedIn() {
+      try {
+        const res = await fetch("/api/auth/me");
+        const data = await parseJsonSafe(res);
+        if (data.authenticated && data.user) {
+          const isAdmin = data.user.role === "admin" || data.user.role === "super_admin";
+          window.location.href = isAdmin ? "/admin" : "/app";
+        }
+      } catch {
+        // ignore
+      }
+    })();
 
     unifiedLoginForm.addEventListener("submit", async (e) => {
       e.preventDefault();

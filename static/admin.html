@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
+  <script src="/static/js/utils.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <style>
@@ -241,10 +242,8 @@
           <label class="flex flex-col gap-1 w-full">
             <span class="text-xs font-semibold text-on-surface">Model Default Kulit</span>
             <select id="setSkinEngine" class="px-3 py-2 rounded border border-outline-strong text-sm">
-              <option value="hybrid_v2">Hybrid SVM + DenseNet121 Terbaru</option>
-              <option value="hybrid_v2_rf">Hybrid RF + DenseNet121 Terbaru</option>
-              <option value="finetune">DenseNet121 Fine-Tune (5-Fold)</option>
-              <option value="hybrid">Hybrid SVM (v1)</option>
+              <option value="hybrid_v2">Hybrid SVM + DenseNet121 Fine-Tuned (Terbaru)</option>
+              <option value="hybrid_v2_rf">Hybrid RF + DenseNet121 Fine-Tuned (Terbaru)</option>
             </select>
           </label>
           <label class="flex flex-col gap-1 w-full">

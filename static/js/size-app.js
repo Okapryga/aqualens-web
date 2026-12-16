@@ -266,13 +266,7 @@ btnMeasure.addEventListener("click", async () => {
     }
 
     const res = await fetch("/api/predict", { method: "POST", body: fd });
-    const rawText = await res.text();
-    let data = {};
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      throw new Error("Server mengalami gangguan sementara. Silakan coba lagi.");
-    }
+    const data = await window.AquaUtils.parseJsonSafe(res);
     if (!res.ok) throw new Error(data.detail || "Gagal mengukur ikan.");
 
     const s = data.size;
@@ -283,7 +277,7 @@ btnMeasure.addEventListener("click", async () => {
 
     sizeLengthText.textContent = `${s.length_cm} cm`;
     sizeWidthText.textContent = `${s.width_cm} cm`;
-    sizeWeightText.textContent = `${s.est_weight_g} g`;
+    if (sizeWeightText) sizeWeightText.textContent = `${s.est_weight_g} g`;
     sizeCategoryText.textContent = `${s.category} — ${s.category_desc}`;
     sizeAreaText.textContent = `${s.area_cm2} cm²`;
     sizeMsText.textContent = `${s.processing_ms} ms`;

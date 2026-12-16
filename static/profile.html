@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
+  <script src="/static/js/utils.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <style>
@@ -157,10 +158,7 @@
       document.getElementById("avatarInput").click();
     });
 
-    async function parseJsonSafe(res) {
-      const txt = await res.text();
-      try { return JSON.parse(txt); } catch { return { detail: "Respons server tidak valid." }; }
-    }
+    const { parseJsonSafe } = window.AquaUtils;
 
     function showProfileStatus(msg, isError = false) {
       const el = document.getElementById("profileSavedMsg");

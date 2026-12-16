@@ -485,12 +485,12 @@ class FishFreshnessPredictor(BaseFishPredictor):
         if self._hybrid_v2_loaded:
             engines.append({
                 "id": "hybrid_v2",
-                "name": "Hybrid SVM + DenseNet121 Terbaru (Rev 2026-12-09)",
+                "name": "Hybrid SVM + DenseNet121 Fine-Tuned (Terbaru)",
             })
             if self.v2_rf is not None:
                 engines.append({
                     "id": "hybrid_v2_rf",
-                    "name": "Hybrid RF + DenseNet121 Terbaru (Rev 2026-12-09)",
+                    "name": "Hybrid RF + DenseNet121 Fine-Tuned (Terbaru)",
                 })
         if self.finetune_models:
             engines.append({
@@ -517,8 +517,28 @@ class FishFreshnessPredictor(BaseFishPredictor):
         if rf_path.is_file():
             self.v2_rf = joblib.load(rf_path)
 
-        cnn = models.densenet121(weights=models.DenseNet121_Weights.IMAGENET1K_V1)
-        cnn.classifier = nn.Identity()
+        cfg_path = d / "model_config_hybrid.json"
+        self.v2_config: dict[str, Any] = {}
+        if cfg_path.is_file():
+            import json
+            self.v2_config = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        weight_name = str(self.v2_config.get("cnn_weight_file") or "web_densenet121_finetuned.pt")
+        ft_weight_path = d / weight_name
+        if ft_weight_path.is_file():
+            cnn = models.densenet121(weights=None)
+            cnn.classifier = nn.Linear(cnn.classifier.in_features, len(self.class_names))
+            sd = torch.load(ft_weight_path, map_location=self.device, weights_only=True)
+            if isinstance(sd, dict) and "model_state_dict" in sd:
+                sd = sd["model_state_dict"]
+            cnn.load_state_dict(sd, strict=True)
+            cnn.classifier = nn.Identity()
+            self.v2_cnn_mode = "finetuned_best_fold"
+        else:
+            cnn = models.densenet121(weights=models.DenseNet121_Weights.IMAGENET1K_V1)
+            cnn.classifier = nn.Identity()
+            self.v2_cnn_mode = "frozen_imagenet"
+
         self.v2_cnn = cnn.eval().to(self.device)
         self._hybrid_v2_loaded = True
 
