@@ -249,10 +249,41 @@ roiLayer.addEventListener("pointerup", () => {
   }
 });
 
+let lastSizeResult = null;
+const stateLoading = document.getElementById("stateLoading");
+const btnDownloadSizeCard = document.getElementById("btnDownloadSizeCard");
+
+if (btnDownloadSizeCard) {
+  btnDownloadSizeCard.addEventListener("click", () => {
+    if (!lastSizeResult) return;
+    const s = lastSizeResult;
+    window.AquaUtils.downloadResultCard({
+      title: "Kartu Hasil Pengukuran Dimensi Ikan",
+      badge: `${s.length_cm} cm × ${s.width_cm} cm`,
+      badgeColor: "#066C79",
+      subtitle: s.aruco_detected ? `Kalibrasi ArUco ID #${s.aruco_id} (${s.aruco_size_cm} cm)` : `Estimasi Nampan (${s.ref_width_cm} cm)`,
+      metrics: [
+        { label: "Panjang Total", value: `${s.length_cm} cm` },
+        { label: "Lebar Badan", value: `${s.width_cm} cm` },
+        { label: "Kategori Ukuran", value: `${s.category} (${s.category_desc})` },
+        { label: "Luas Kontur", value: `${s.area_cm2} cm²` },
+      ],
+      note: s.warning || "Pengukuran otomatis berbasis kalibrasi marker ArUco AquaLens AI.",
+      imageEl: previewImage,
+      filename: `aqualens_ukuran_${s.length_cm}cm.png`,
+    });
+    showToast("Kartu ukuran PNG berhasil diunduh.");
+  });
+}
+
 btnMeasure.addEventListener("click", async () => {
   if (!currentFile) return;
   clearError();
   btnMeasure.disabled = true;
+  stateIdle.classList.add("hidden");
+  stateResult.classList.add("hidden");
+  if (stateLoading) stateLoading.classList.remove("hidden");
+  const stopStepper = window.AquaUtils.startStepper(["sizeStep1", "sizeStep2", "sizeStep3"], 550);
 
   try {
     const fd = new FormData();
@@ -271,7 +302,9 @@ btnMeasure.addEventListener("click", async () => {
 
     const s = data.size;
     if (!s) throw new Error("Data ukuran tidak tersedia.");
+    lastSizeResult = s;
 
+    if (stateLoading) stateLoading.classList.add("hidden");
     stateIdle.classList.add("hidden");
     stateResult.classList.remove("hidden");
 
@@ -319,8 +352,11 @@ btnMeasure.addEventListener("click", async () => {
     sizeSvgLayer.innerHTML = parts.join("");
     sizeSvgLayer.classList.remove("hidden");
   } catch (err) {
+    if (stateLoading) stateLoading.classList.add("hidden");
+    stateIdle.classList.remove("hidden");
     showError(err.message || "Gagal memproses pengukuran.");
   } finally {
+    stopStepper();
     btnMeasure.disabled = false;
   }
 });

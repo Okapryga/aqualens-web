@@ -1,7 +1,8 @@
 """
 DatabaseManager (OOP) untuk AquaLens AI.
-Mengelola koneksi MySQL Laragon (utama) dan SQLite lokal (fallback saat startup),
-menggunakan satu adapter query terpadu tanpa duplikasi SQL dan tanpa risiko split-brain.
+Mengelola koneksi PostgreSQL/Supabase (prioritas 1), MySQL Laragon (prioritas 2),
+dan SQLite lokal (fallback saat startup), menggunakan satu adapter query terpadu
+tanpa duplikasi SQL dan tanpa risiko split-brain.
 """
 
 from __future__ import annotations
@@ -17,20 +18,33 @@ from app.core.security import PasswordHasher
 
 logger = logging.getLogger("aqualens.db")
 
+_integrity_errors: list[type[Exception]] = [sqlite3.IntegrityError]
+
 try:
     import pymysql
     import pymysql.cursors
 
     HAS_PYMYSQL = True
-    INTEGRITY_ERRORS: tuple[type[Exception], ...] = (sqlite3.IntegrityError, pymysql.IntegrityError)
+    _integrity_errors.append(pymysql.IntegrityError)
 except ImportError:
     pymysql = None  # type: ignore[assignment]
     HAS_PYMYSQL = False
-    INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+
+try:
+    import psycopg2
+    import psycopg2.extras
+
+    HAS_PSYCOPG2 = True
+    _integrity_errors.append(psycopg2.IntegrityError)
+except ImportError:
+    psycopg2 = None  # type: ignore[assignment]
+    HAS_PSYCOPG2 = False
+
+INTEGRITY_ERRORS: tuple[type[Exception], ...] = tuple(_integrity_errors)
 
 
 class DatabaseManager:
-    """Repositori data terpadu dengan dukungan MySQL Laragon dan fallback SQLite."""
+    """Repositori data terpadu dengan dukungan PostgreSQL/Supabase, MySQL Laragon, dan fallback SQLite."""
 
     DEFAULT_SETTINGS: dict[str, str] = {
         "skin_weight": "0.60",
@@ -51,6 +65,26 @@ class DatabaseManager:
     @staticmethod
     def _now_iso() -> str:
         return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+    def _try_postgres(self):
+        dsn = (self.config.database_url or "").strip()
+        if not dsn or not dsn.startswith(("postgres://", "postgresql://")):
+            return None
+        if not HAS_PSYCOPG2:
+            logger.warning("AQUALENS_DATABASE_URL terdeteksi, tetapi psycopg2-binary belum terpasang.")
+            return None
+        try:
+            kwargs: dict[str, Any] = {
+                "dsn": dsn,
+                "cursor_factory": psycopg2.extras.RealDictCursor,
+                "connect_timeout": 5,
+            }
+            if "sslmode=" not in dsn.lower():
+                kwargs["sslmode"] = "require"
+            return psycopg2.connect(**kwargs)
+        except Exception as exc:
+            logger.warning("Gagal terhubung ke PostgreSQL/Supabase: %s", exc)
+            return None
 
     def _try_mysql(self, with_db: bool = True):
         if not HAS_PYMYSQL:
@@ -81,62 +115,172 @@ class DatabaseManager:
         finally:
             conn.close()
 
-    def _adapt_sql(self, sql: str) -> str:
-        return sql.replace("?", "%s") if self.active_backend == "mysql_laragon" else sql
+    @contextmanager
+    def _connect(self):
+        """Context manager koneksi terpadu sesuai backend aktif (Supabase / MySQL / SQLite)."""
+        if self.active_backend == "postgres_supabase":
+            conn = self._try_postgres()
+            if conn is None:
+                raise RuntimeError("Koneksi PostgreSQL/Supabase terputus.")
+            try:
+                yield conn
+            finally:
+                conn.close()
+            return
 
-    def _fetchone(self, sql: str, params: Sequence[Any] = ()) -> dict[str, Any] | None:
         if self.active_backend == "mysql_laragon":
             conn = self._try_mysql(with_db=True)
             if conn is None:
                 raise RuntimeError("Koneksi MySQL terputus.")
             try:
+                yield conn
+            finally:
+                conn.close()
+            return
+
+        with self._sqlite_connect() as conn:
+            yield conn
+
+    def _adapt_sql(self, sql: str) -> str:
+        if self.active_backend == "postgres_supabase":
+            return sql.replace("`", '"').replace("?", "%s")
+        if self.active_backend == "mysql_laragon":
+            return sql.replace("?", "%s")
+        return sql
+
+    def _fetchone(self, sql: str, params: Sequence[Any] = ()) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            if self.active_backend == "sqlite":
+                row = conn.execute(sql, tuple(params)).fetchone()
+            else:
                 with conn.cursor() as cur:
                     cur.execute(self._adapt_sql(sql), tuple(params))
                     row = cur.fetchone()
-                return dict(row) if row else None
-            finally:
-                conn.close()
-
-        with self._sqlite_connect() as conn:
-            row = conn.execute(sql, tuple(params)).fetchone()
             return dict(row) if row else None
 
     def _fetchall(self, sql: str, params: Sequence[Any] = ()) -> list[dict[str, Any]]:
-        if self.active_backend == "mysql_laragon":
-            conn = self._try_mysql(with_db=True)
-            if conn is None:
-                raise RuntimeError("Koneksi MySQL terputus.")
-            try:
+        with self._connect() as conn:
+            if self.active_backend == "sqlite":
+                rows = conn.execute(sql, tuple(params)).fetchall()
+            else:
                 with conn.cursor() as cur:
                     cur.execute(self._adapt_sql(sql), tuple(params))
-                    return [dict(r) for r in cur.fetchall()]
-            finally:
-                conn.close()
-
-        with self._sqlite_connect() as conn:
-            rows = conn.execute(sql, tuple(params)).fetchall()
+                    rows = cur.fetchall()
             return [dict(r) for r in rows]
 
     def _execute(self, sql: str, params: Sequence[Any] = ()) -> int:
-        if self.active_backend == "mysql_laragon":
-            conn = self._try_mysql(with_db=True)
-            if conn is None:
-                raise RuntimeError("Koneksi MySQL terputus.")
+        with self._connect() as conn:
+            if self.active_backend == "sqlite":
+                cur = conn.execute(sql, tuple(params))
+                conn.commit()
+                return int(cur.lastrowid or 0)
+
+            adapted = self._adapt_sql(sql).strip()
+            wants_pg_id = False
+            if self.active_backend == "postgres_supabase":
+                upper = adapted.upper()
+                wants_pg_id = (
+                    upper.startswith("INSERT INTO USERS") or upper.startswith("INSERT INTO INSPECTIONS")
+                ) and "RETURNING" not in upper
+                if wants_pg_id:
+                    adapted = adapted.rstrip(";") + " RETURNING id"
+
             try:
                 with conn.cursor() as cur:
-                    cur.execute(self._adapt_sql(sql), tuple(params))
-                    last_id = int(cur.lastrowid or 0)
+                    cur.execute(adapted, tuple(params))
+                    if wants_pg_id:
+                        row = cur.fetchone()
+                        last_id = int(row["id"]) if row and "id" in row else 0
+                    else:
+                        last_id = int(getattr(cur, "lastrowid", 0) or 0)
                 conn.commit()
                 return last_id
-            finally:
-                conn.close()
-
-        with self._sqlite_connect() as conn:
-            cur = conn.execute(sql, tuple(params))
-            conn.commit()
-            return int(cur.lastrowid or 0)
+            except Exception:
+                conn.rollback()
+                raise
 
     def init_db(self) -> None:
+        pgconn = self._try_postgres()
+        if pgconn is not None:
+            try:
+                with pgconn.cursor() as cur:
+                    cur.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS users (
+                            id SERIAL PRIMARY KEY,
+                            username VARCHAR(64) NOT NULL UNIQUE,
+                            password_hash VARCHAR(128) NOT NULL,
+                            role VARCHAR(20) NOT NULL DEFAULT 'user',
+                            full_name VARCHAR(120),
+                            email VARCHAR(160),
+                            google_id VARCHAR(128),
+                            avatar_url TEXT,
+                            auth_provider VARCHAR(32) DEFAULT 'local',
+                            created_at VARCHAR(40) NOT NULL
+                        )
+                        """
+                    )
+                    cur.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS inspections (
+                            id SERIAL PRIMARY KEY,
+                            user_id INTEGER NULL,
+                            created_at VARCHAR(40) NOT NULL,
+                            mode VARCHAR(32) NOT NULL,
+                            filename VARCHAR(255),
+                            overall_label VARCHAR(32),
+                            overall_confidence DOUBLE PRECISION,
+                            skin_label VARCHAR(32),
+                            skin_confidence DOUBLE PRECISION,
+                            eye_label VARCHAR(32),
+                            eye_confidence DOUBLE PRECISION,
+                            length_cm DOUBLE PRECISION,
+                            width_cm DOUBLE PRECISION,
+                            est_weight_g INTEGER,
+                            size_category VARCHAR(32),
+                            aruco_detected INTEGER DEFAULT 0,
+                            aruco_id INTEGER,
+                            segmentation_mode VARCHAR(64),
+                            processing_ms INTEGER DEFAULT 0
+                        )
+                        """
+                    )
+                    cur.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS settings (
+                            "key" VARCHAR(64) PRIMARY KEY,
+                            "value" VARCHAR(255) NOT NULL
+                        )
+                        """
+                    )
+                    now_iso = self._now_iso()
+                    cur.execute(
+                        "INSERT INTO users (username, password_hash, role, full_name, email, auth_provider, created_at) "
+                        "VALUES (%s, %s, %s, %s, %s, 'local', %s) ON CONFLICT (username) DO NOTHING",
+                        (
+                            "superadmin@gmail.com",
+                            self.hash_password(self.config.default_superadmin_password),
+                            "super_admin",
+                            "Super Admin AquaLens",
+                            "superadmin@gmail.com",
+                            now_iso,
+                        ),
+                    )
+                    for k, v in self.DEFAULT_SETTINGS.items():
+                        cur.execute(
+                            'INSERT INTO settings ("key", "value") VALUES (%s, %s) ON CONFLICT ("key") DO NOTHING',
+                            (k, v),
+                        )
+                    cur.execute(
+                        'UPDATE settings SET "value" = \'hybrid_v2\' '
+                        'WHERE "key" = \'default_skin_engine\' AND "value" IN (\'finetune\', \'hybrid\')'
+                    )
+                pgconn.commit()
+                self.active_backend = "postgres_supabase"
+                return
+            finally:
+                pgconn.close()
+
         mconn = self._try_mysql(with_db=False)
         if mconn is not None:
             try:

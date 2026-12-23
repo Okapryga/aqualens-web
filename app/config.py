@@ -69,11 +69,20 @@ class AppConfig:
     skin_finetune_dir: Path = BASE_DIR / "models" / "skin" / "densenet121_finetune"
     skin_hybrid_v1_path: Path = BASE_DIR / "models" / "skin" / "hybrid_svm" / "fish_hybrid_densenet121.joblib"
     eye_models_dir: Path = BASE_DIR / "models" / "eye"
+    size_yolo_model_path: Path = BASE_DIR / "models" / "size" / "best.pt"
 
     env: str = os.environ.get("AQUALENS_ENV", "development").strip().lower()
+    is_hf_space: bool = bool(os.environ.get("SPACE_ID", "").strip())
     cookie_secure: bool = _parse_bool(
         os.environ.get("AQUALENS_COOKIE_SECURE"),
-        default=(os.environ.get("AQUALENS_ENV", "").strip().lower() == "production"),
+        default=(
+            os.environ.get("AQUALENS_ENV", "").strip().lower() == "production"
+            or bool(os.environ.get("SPACE_ID", "").strip())
+        ),
+    )
+    cookie_samesite: str = (
+        os.environ.get("AQUALENS_COOKIE_SAMESITE", "").strip().lower()
+        or ("none" if os.environ.get("SPACE_ID", "").strip() else "lax")
     )
     allowed_origins: tuple[str, ...] = field(
         default_factory=lambda: _parse_csv(
@@ -81,6 +90,10 @@ class AppConfig:
             ("http://127.0.0.1:8000", "http://localhost:8000"),
         )
     )
+
+    database_url: str = (
+        os.environ.get("AQUALENS_DATABASE_URL") or os.environ.get("DATABASE_URL") or ""
+    ).strip()
 
     mysql_host: str = os.environ.get("AQUALENS_MYSQL_HOST", "127.0.0.1")
     mysql_port: int = int(os.environ.get("AQUALENS_MYSQL_PORT", "3306"))

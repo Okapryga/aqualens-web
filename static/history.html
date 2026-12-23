@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Riwayat Pemeriksaan — AquaLens</title>
   <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#066C79" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
   <script src="/static/js/utils.js"></script>
@@ -42,13 +44,13 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
-        <select id="filterStatus" class="px-3 py-2 rounded border border-outline-strong bg-surface-container text-xs font-semibold">
+        <select id="filterStatus" aria-label="Filter Status Kesegaran" class="px-3 py-2 rounded border border-outline-strong bg-surface-container text-xs font-semibold">
           <option value="all">Semua Status</option>
           <option value="segar">Segar</option>
           <option value="kurang_segar">Kurang Segar</option>
           <option value="busuk">Busuk</option>
         </select>
-        <select id="filterMode" class="px-3 py-2 rounded border border-outline-strong bg-surface-container text-xs font-semibold">
+        <select id="filterMode" aria-label="Filter Mode Pemeriksaan" class="px-3 py-2 rounded border border-outline-strong bg-surface-container text-xs font-semibold">
           <option value="all_modes">Semua Mode</option>
           <option value="all">Analisis Lengkap</option>
           <option value="freshness">Kesegaran (Kulit + Mata)</option>

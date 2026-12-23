@@ -477,6 +477,7 @@ btnDetect.addEventListener("click", async () => {
   btnDetect.disabled = true;
   scanOverlay.classList.remove("hidden");
   setResultView("loading");
+  const stopStepper = window.AquaUtils.startStepper(["loadingStep1", "loadingStep2", "loadingStep3"], 600);
 
   try {
     const fd = new FormData();
@@ -506,6 +507,7 @@ btnDetect.addEventListener("click", async () => {
     showError(err.message || "Terjadi kesalahan saat menganalisis foto.");
     setResultView("idle");
   } finally {
+    stopStepper();
     scanOverlay.classList.add("hidden");
     btnDetect.disabled = false;
   }
@@ -682,6 +684,13 @@ function renderResult(data) {
     probKurangBar.style.width = `${p.kurang_segar ?? 0}%`;
     probBusukText.textContent = `${p.busuk ?? 0}%`;
     probBusukBar.style.width = `${p.busuk ?? 0}%`;
+
+    const lowConfEl = document.getElementById("lowConfidenceAlert");
+    if (lowConfEl) {
+      const sortedProbs = [Number(p.segar || 0), Number(p.kurang_segar || 0), Number(p.busuk || 0)].sort((a, b) => b - a);
+      const margin = sortedProbs[0] - (sortedProbs[1] || 0);
+      lowConfEl.classList.toggle("hidden", !(conf < 60 || margin < 12));
+    }
   }
 
   if (skin) {
@@ -727,6 +736,31 @@ function renderResult(data) {
       : "Kotak K1-K10 = Patch Kulit (klik untuk lihat potongannya) | Lingkaran biru putus-putus = Area Mata.";
   }
   canvasHint.classList.remove("hidden");
+}
+
+const btnDownloadCard = document.getElementById("btnDownloadCard");
+if (btnDownloadCard) {
+  btnDownloadCard.addEventListener("click", () => {
+    if (!lastResult || !lastResult.overall) return;
+    const ov = lastResult.overall;
+    const p = ov.probabilities || {};
+    window.AquaUtils.downloadResultCard({
+      title: "Kartu Hasil Cek Kesegaran Ikan",
+      badge: `${ov.display_label} (${Math.round(ov.confidence)}%)`,
+      badgeColor: labelStrokeColor(ov.label),
+      subtitle: ov.fusion_note || "Analisis Kesegaran AquaLens AI",
+      metrics: [
+        { label: "Probabilitas Segar", value: `${p.segar ?? 0}%` },
+        { label: "Probabilitas Kurang Segar", value: `${p.kurang_segar ?? 0}%` },
+        { label: "Probabilitas Busuk", value: `${p.busuk ?? 0}%` },
+        { label: "Rincian Kulit / Mata", value: `${lastResult.skin ? lastResult.skin.display_label : "-"} / ${lastResult.eye ? lastResult.eye.display_label : "-"}` },
+      ],
+      note: ov.recommendation || "",
+      imageEl: originalImgObj || previewImage,
+      filename: `aqualens_kesegaran_${lastResult.inspection_id || "kartu"}.png`,
+    });
+    showToast("Kartu hasil PNG berhasil diunduh.");
+  });
 }
 
 btnCopyResult.addEventListener("click", async () => {

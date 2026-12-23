@@ -468,6 +468,10 @@ class FishFreshnessPredictor(BaseFishPredictor):
         self.bundle = None
         self.sc_a = self.sc_b = self.pca = self.sc_z = self.clf = None
         self.cnn = None
+
+    @property
+    def hybrid_v2_ready(self) -> bool:
+        return self._hybrid_v2_loaded
         self.backbone_name = "densenet121"
 
         if not self._hybrid_v2_loaded and not self.finetune_models:

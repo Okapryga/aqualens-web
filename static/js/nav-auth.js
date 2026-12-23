@@ -1,3 +1,70 @@
+(function initAquaShell() {
+  // 1. Register PWA Service Worker
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+  }
+
+  // 2. Unified Mobile Navigation Drawer for all public/user pages
+  const header = document.querySelector("header");
+  const desktopNav = header ? header.querySelector('nav[aria-label="Navigasi Utama"]') : null;
+  if (header && desktopNav && !document.getElementById("mobileNavToggleBtn")) {
+    const rightGroup = document.getElementById("navUserSlot")?.parentElement;
+    if (rightGroup) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "mobileNavToggleBtn";
+      btn.setAttribute("aria-label", "Buka Menu Navigasi");
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-controls", "mobileNavDrawer");
+      btn.className =
+        "md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-outline-strong bg-surface-container text-on-surface hover:bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary";
+      btn.innerHTML = '<span class="material-symbols-outlined text-xl" aria-hidden="true">menu</span>';
+      rightGroup.appendChild(btn);
+
+      const drawer = document.createElement("nav");
+      drawer.id = "mobileNavDrawer";
+      drawer.setAttribute("aria-label", "Navigasi Mobile");
+      drawer.className =
+        "hidden md:hidden border-t border-outline bg-surface-container px-4 py-3 shadow-md";
+      const path = window.location.pathname;
+      const links = [
+        { href: "/", label: "Beranda", icon: "home" },
+        { href: "/app", label: "Kesegaran Ikan", icon: "verified" },
+        { href: "/size", label: "Ukur Ikan", icon: "straighten" },
+        { href: "/history", label: "Riwayat", icon: "history" },
+      ];
+      drawer.innerHTML = `<div class="flex flex-col gap-1">${links
+        .map((l) => {
+          const active = path === l.href;
+          return `<a href="${l.href}" ${active ? 'aria-current="page"' : ""} class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-semibold ${
+            active
+              ? "bg-primary-container text-on-primary-container"
+              : "text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
+          }"><span class="material-symbols-outlined text-lg" aria-hidden="true">${l.icon}</span><span>${l.label}</span></a>`;
+        })
+        .join("")}</div>`;
+      header.appendChild(drawer);
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = !drawer.classList.contains("hidden");
+        drawer.classList.toggle("hidden", isOpen);
+        btn.setAttribute("aria-expanded", isOpen ? "false" : "true");
+        btn.innerHTML = `<span class="material-symbols-outlined text-xl" aria-hidden="true">${isOpen ? "menu" : "close"}</span>`;
+      });
+      document.addEventListener("click", (e) => {
+        if (!drawer.contains(e.target) && !btn.contains(e.target)) {
+          drawer.classList.add("hidden");
+          btn.setAttribute("aria-expanded", "false");
+          btn.innerHTML = '<span class="material-symbols-outlined text-xl" aria-hidden="true">menu</span>';
+        }
+      });
+    }
+  }
+})();
+
 (async function initNavAuth() {
   const slot = document.getElementById("navUserSlot");
   if (!slot) return;

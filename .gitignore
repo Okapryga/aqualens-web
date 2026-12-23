@@ -6,6 +6,10 @@ data/.secret_key
 data/logs/
 data/uploads/
 data/*.db
+penulisan/
+video/
+poster/
+node_modules/
 
 # Python
 .venv/

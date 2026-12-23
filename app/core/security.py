@@ -122,7 +122,7 @@ class ImageValidator:
             with Image.open(io.BytesIO(raw_bytes)) as img:
                 fmt = (img.format or "").upper()
                 img.verify()
-        except (UnidentifiedImageError, OSError, ValueError) as exc:
+        except (UnidentifiedImageError, OSError, ValueError, ModuleNotFoundError) as exc:
             raise ValueError("File yang diunggah bukan gambar yang valid.") from exc
 
         if fmt not in cls.ALLOWED_FORMATS:

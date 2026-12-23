@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Profil Pengguna — AquaLens</title>
   <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#066C79" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
   <script src="/static/js/utils.js"></script>
@@ -42,7 +44,7 @@
           <img id="profileAvatarImg" src="" alt="Avatar" class="hidden w-16 h-16 rounded-full object-cover border border-outline" />
           <div id="profileAvatarInitials" class="w-16 h-16 rounded-full bg-gradient-to-br from-primary to-secondary text-on-primary flex items-center justify-center text-xl font-bold">U</div>
           <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" class="hidden" />
-          <button type="button" id="btnChangeAvatar" title="Ubah Foto Profil" class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-surface-container border border-outline-strong shadow flex items-center justify-center text-primary hover:bg-surface-container-low">
+          <button type="button" id="btnChangeAvatar" aria-label="Ubah Foto Profil" title="Ubah Foto Profil" class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-surface-container border border-outline-strong shadow flex items-center justify-center text-primary hover:bg-surface-container-low">
             <span class="material-symbols-outlined text-sm" aria-hidden="true">photo_camera</span>
           </button>
         </div>

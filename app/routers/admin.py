@@ -17,6 +17,20 @@ from app.size_pipeline import ARUCO_DICTS
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
+def _require_admin(aqualens_admin: str | None) -> dict:
+    sess = auth_service.verify_admin_session(aqualens_admin, db)
+    if not sess:
+        raise HTTPException(status_code=401, detail="Autentikasi admin diperlukan.")
+    return sess
+
+
+def _require_super_admin(aqualens_admin: str | None, detail: str) -> dict:
+    sess = _require_admin(aqualens_admin)
+    if sess["role"] != "super_admin":
+        raise HTTPException(status_code=403, detail=detail)
+    return sess
+
+
 @router.get("/analytics")
 def api_admin_analytics(
     request: Request,
@@ -25,9 +39,7 @@ def api_admin_analytics(
     aqualens_admin: str | None = Cookie(default=None),
 ):
     response.headers["Cache-Control"] = "no-store"
-    sess = auth_service.verify_admin_session(aqualens_admin, db)
-    if not sess:
-        raise HTTPException(status_code=401, detail="Autentikasi admin diperlukan.")
+    sess = _require_admin(aqualens_admin)
     orchestrator = getattr(request.app.state, "orchestrator", None)
     data = db.get_admin_analytics(days=days)
     data["current_role"] = sess["role"]
@@ -36,11 +48,12 @@ def api_admin_analytics(
     data["settings"] = db.get_settings()
     data["users"] = db.get_all_users(limit=100)
     data["models_health"] = {
-        "skin_hybrid_v2_ready": orchestrator.skin_predictor._hybrid_v2_loaded if orchestrator else False,
+        "skin_hybrid_v2_ready": orchestrator.skin_predictor.hybrid_v2_ready if orchestrator else False,
         "skin_finetune_folds": len(orchestrator.skin_predictor.finetune_models) if orchestrator else 0,
         "skin_hybrid_ready": orchestrator is not None,
         "eye_models": list(orchestrator.eye_predictor.models_map.keys()) if orchestrator else [],
         "eye_gate_ready": orchestrator.eye_predictor.gate_ready if orchestrator else False,
+        "size_yolo_ready": orchestrator.size_estimator.yolo_ready if orchestrator else False,
         "aruco_dicts": list(ARUCO_DICTS.keys()),
         "device": str(orchestrator.skin_predictor.device) if orchestrator else "cpu",
     }
@@ -49,9 +62,7 @@ def api_admin_analytics(
 
 @router.post("/settings")
 def api_admin_update_settings(payload: AdminSettingsPayload, aqualens_admin: str | None = Cookie(default=None)):
-    sess = auth_service.verify_admin_session(aqualens_admin, db)
-    if not sess:
-        raise HTTPException(status_code=401, detail="Autentikasi admin diperlukan.")
+    sess = _require_admin(aqualens_admin)
     updates = payload.model_dump(exclude_none=True)
     if "skin_weight" in updates:
         updates["skin_weight"] = max(0.0, min(1.0, float(updates["skin_weight"])))
@@ -65,11 +76,7 @@ def api_admin_update_settings(payload: AdminSettingsPayload, aqualens_admin: str
 
 @router.post("/users")
 def api_admin_create_user(payload: CreateAdminPayload, aqualens_admin: str | None = Cookie(default=None)):
-    sess = auth_service.verify_admin_session(aqualens_admin, db)
-    if not sess:
-        raise HTTPException(status_code=401, detail="Autentikasi admin diperlukan.")
-    if sess["role"] != "super_admin":
-        raise HTTPException(status_code=403, detail="Hanya Super Admin yang dapat menambahkan admin baru.")
+    sess = _require_super_admin(aqualens_admin, "Hanya Super Admin yang dapat menambahkan admin baru.")
     email = payload.email.strip().lower()
     if not EMAIL_RE.match(email) or len(payload.password) < 8:
         raise HTTPException(status_code=400, detail="Gunakan email yang valid dan kata sandi minimal 8 karakter.")
@@ -82,11 +89,7 @@ def api_admin_create_user(payload: CreateAdminPayload, aqualens_admin: str | Non
 
 @router.post("/users/{user_id}/role")
 def api_admin_update_role(user_id: int, payload: RoleUpdatePayload, aqualens_admin: str | None = Cookie(default=None)):
-    sess = auth_service.verify_admin_session(aqualens_admin, db)
-    if not sess:
-        raise HTTPException(status_code=401, detail="Autentikasi admin diperlukan.")
-    if sess["role"] != "super_admin":
-        raise HTTPException(status_code=403, detail="Hanya Super Admin yang dapat mengubah role akun.")
+    sess = _require_super_admin(aqualens_admin, "Hanya Super Admin yang dapat mengubah role akun.")
     if int(user_id) == int(sess["id"]):
         raise HTTPException(status_code=400, detail="Anda tidak dapat mengubah role akun Anda sendiri.")
     if payload.role not in ("admin", "user"):
@@ -100,8 +103,7 @@ def api_admin_update_role(user_id: int, payload: RoleUpdatePayload, aqualens_adm
 
 @router.get("/export-csv")
 def api_admin_export_csv(aqualens_admin: str | None = Cookie(default=None)):
-    if not auth_service.verify_admin_session(aqualens_admin, db):
-        raise HTTPException(status_code=401, detail="Autentikasi admin diperlukan.")
+    _require_admin(aqualens_admin)
     items = db.get_history(limit=500)
     buf = io.StringIO()
     writer = csv.writer(buf)

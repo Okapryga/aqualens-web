@@ -64,9 +64,8 @@ def api_login(request: Request, payload: LoginPayload, response: Response):
 
 @router.post("/api/auth/logout")
 def api_logout(response: Response):
-    response.delete_cookie(CONFIG.admin_cookie_name)
-    response.delete_cookie(CONFIG.user_cookie_name)
-    response.delete_cookie(CONFIG.oauth_state_cookie_name)
+    for key in (CONFIG.admin_cookie_name, CONFIG.user_cookie_name, CONFIG.oauth_state_cookie_name):
+        response.delete_cookie(key, secure=CONFIG.cookie_secure, samesite=CONFIG.cookie_samesite)
     return {"status": "ok"}
 
 
@@ -142,6 +141,12 @@ def api_google_start(request: Request):
     return resp
 
 
+def _google_error_redirect() -> RedirectResponse:
+    resp_err = RedirectResponse(url="/login?google_error=1", status_code=302)
+    resp_err.delete_cookie(CONFIG.oauth_state_cookie_name)
+    return resp_err
+
+
 @router.get("/api/auth/google/callback")
 def api_google_callback(
     request: Request,
@@ -151,9 +156,7 @@ def api_google_callback(
     aqualens_oauth_state: str | None = Cookie(default=None),
 ):
     if error or not code or not auth_service.verify_oauth_state(state, aqualens_oauth_state):
-        resp_err = RedirectResponse(url="/login?google_error=1", status_code=302)
-        resp_err.delete_cookie(CONFIG.oauth_state_cookie_name)
-        return resp_err
+        return _google_error_redirect()
 
     callback_url = str(request.base_url).rstrip("/") + "/api/auth/google/callback"
     try:
@@ -165,7 +168,7 @@ def api_google_callback(
             avatar_url=info.get("picture"),
         )
         if not user:
-            return RedirectResponse(url="/login?google_error=1", status_code=302)
+            return _google_error_redirect()
 
         target_url = "/admin" if user.get("role") in ("admin", "super_admin") else "/profile"
         resp_out = RedirectResponse(url=target_url, status_code=302)
@@ -174,6 +177,4 @@ def api_google_callback(
         return resp_out
     except Exception as exc:
         logger.warning("Google OAuth callback gagal: %s", exc)
-        resp_err = RedirectResponse(url="/login?google_error=1", status_code=302)
-        resp_err.delete_cookie(CONFIG.oauth_state_cookie_name)
-        return resp_err
+        return _google_error_redirect()

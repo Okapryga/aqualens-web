@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Masuk &amp; Daftar — AquaLens</title>
   <link rel="icon" type="image/png" href="/static/images/favicon_aqualens.png" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#066C79" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/static/js/tailwind-config.js"></script>
   <script src="/static/js/utils.js"></script>
@@ -24,8 +26,8 @@
       </p>
     </div>
 
-    <div id="authAlert" class="hidden p-3 rounded-md bg-error-container text-on-error-container text-xs font-semibold"></div>
-    <div id="googleSetupAlert" class="hidden p-3 rounded-md bg-warning-container text-on-warning-container text-xs leading-relaxed">
+    <div id="authAlert" role="alert" aria-live="assertive" class="hidden p-3 rounded-md bg-error-container text-on-error-container text-xs font-semibold"></div>
+    <div id="googleSetupAlert" role="status" aria-live="polite" class="hidden p-3 rounded-md bg-warning-container text-on-warning-container text-xs leading-relaxed">
       <strong>Konfigurasi Google OAuth belum aktif:</strong> atur environment variable <code>GOOGLE_CLIENT_ID</code> dan <code>GOOGLE_CLIENT_SECRET</code> di file <code>.env</code>, dengan Redirect URI <code>http://127.0.0.1:8000/api/auth/google/callback</code>.
     </div>
 
@@ -47,9 +49,9 @@
     </div>
 
     <!-- Mode Switcher: Masuk / Daftar -->
-    <div class="grid grid-cols-2 rounded-md bg-surface-container-low p-1 border border-outline text-xs font-semibold">
-      <button type="button" id="tabLogin" class="py-1.5 rounded bg-surface-container text-on-surface shadow-sm">Masuk</button>
-      <button type="button" id="tabRegister" class="py-1.5 rounded text-on-surface-variant hover:text-on-surface">Daftar Akun Baru</button>
+    <div role="tablist" aria-label="Mode Autentikasi" class="grid grid-cols-2 rounded-md bg-surface-container-low p-1 border border-outline text-xs font-semibold">
+      <button type="button" id="tabLogin" role="tab" aria-selected="true" class="py-1.5 rounded bg-surface-container text-on-surface shadow-sm">Masuk</button>
+      <button type="button" id="tabRegister" role="tab" aria-selected="false" class="py-1.5 rounded text-on-surface-variant hover:text-on-surface">Daftar Akun Baru</button>
     </div>
 
     <form id="unifiedLoginForm" class="flex flex-col gap-3">

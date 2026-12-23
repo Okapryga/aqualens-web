@@ -33,7 +33,7 @@ def set_auth_cookies(response: Response, user: dict) -> None:
         value=user_cookie,
         httponly=True,
         secure=CONFIG.cookie_secure,
-        samesite="lax",
+        samesite=CONFIG.cookie_samesite,
         max_age=auth_service.USER_TTL_SECONDS,
     )
     if user.get("role") in ("admin", "super_admin"):
@@ -43,8 +43,12 @@ def set_auth_cookies(response: Response, user: dict) -> None:
             value=admin_cookie,
             httponly=True,
             secure=CONFIG.cookie_secure,
-            samesite="lax",
+            samesite=CONFIG.cookie_samesite,
             max_age=auth_service.ADMIN_TTL_SECONDS,
         )
     else:
-        response.delete_cookie(CONFIG.admin_cookie_name)
+        response.delete_cookie(
+            CONFIG.admin_cookie_name,
+            secure=CONFIG.cookie_secure,
+            samesite=CONFIG.cookie_samesite,
+        )

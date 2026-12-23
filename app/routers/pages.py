@@ -50,3 +50,15 @@ def profile_page(aqualens_user: str | None = Cookie(default=None)):
     if auth_service.verify_user_cookie(aqualens_user) is None:
         return RedirectResponse(url="/login", status_code=302)
     return FileResponse(CONFIG.static_dir / "profile.html", headers=NO_CACHE_HEADERS)
+
+
+@router.get("/sw.js")
+def service_worker():
+    return FileResponse(
+        CONFIG.static_dir / "sw.js",
+        media_type="application/javascript",
+        headers={
+            "Cache-Control": "no-cache",
+            "Service-Worker-Allowed": "/",
+        },
+    )

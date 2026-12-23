@@ -1,17 +1,28 @@
 """
-FishSizeEstimator (OOP) — membungkus pipeline estimasi ukuran & kalibrasi ArUco.
+FishSizeEstimator (OOP) — membungkus pipeline pengukuran dimensi ikan (YOLOv8s-Seg + ArUco).
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from app.config import CONFIG
 from app.services.vision_base import BaseFishPredictor
-from app.size_pipeline import ARUCO_DICTS, estimate_fish_size
+from app.size_pipeline import ARUCO_DICTS, estimate_fish_size, load_yolo_size_model
 
 
 class FishSizeEstimator(BaseFishPredictor):
-    """Estimator dimensi ikan (panjang, lebar, bobot) berbasis ArUco & kontur."""
+    """Estimator dimensi ikan (panjang, lebar, kategori) berbasis YOLOv8s-Seg & kalibrasi ArUco."""
+
+    def __init__(self, model_path: Path = CONFIG.size_yolo_model_path):
+        super().__init__()
+        self.model_path = model_path
+        self._yolo_model = load_yolo_size_model(model_path)
+
+    @property
+    def yolo_ready(self) -> bool:
+        return self._yolo_model is not None
 
     @property
     def supported_dicts(self) -> list[str]:
@@ -32,4 +43,5 @@ class FishSizeEstimator(BaseFishPredictor):
             aruco_size_cm=aruco_size_cm,
             aruco_dict=aruco_dict,
             roi_pct=roi_pct,
+            yolo_model_path=self.model_path,
         )

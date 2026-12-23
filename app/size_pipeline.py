@@ -1,12 +1,14 @@
 """
-Modul 3 — Pipeline Estimasi Ukuran & Dimensi Ikan (Fish Morphometrics + ArUco Calibration).
-Mengukur panjang total (cm), lebar/tinggi badan (cm), kategori ukuran, dan estimasi bobot
-menggunakan kalibrasi ArUco Marker (utama) atau lebar bidang foto/nampan (fallback).
+Modul 3 — Pipeline Pengukuran Dimensi Ikan (YOLOv8s-Seg + Kalibrasi ArUco).
+Mengukur panjang total (cm), lebar badan (cm), luas kontur, dan kategori ukuran
+menggunakan segmentasi YOLOv8s-Seg (models/size/best.pt) dengan kalibrasi ArUco Marker.
 """
 
 from __future__ import annotations
 
+import logging
 import time
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -20,6 +22,54 @@ from app.pipeline import (
     segment_tray,
     _mask_touches_too_many_borders,
 )
+
+logger = logging.getLogger("aqualens.size")
+
+try:
+    from ultralytics import YOLO
+
+    HAS_ULTRALYTICS = True
+except ImportError:
+    YOLO = None  # type: ignore[assignment]
+    HAS_ULTRALYTICS = False
+
+_YOLO_CACHE: dict[str, Any] = {}
+
+
+def load_yolo_size_model(model_path: Path | None):
+    """Memuat dan men-cache model YOLOv8s-Seg untuk segmentasi badan ikan."""
+    if not HAS_ULTRALYTICS or model_path is None or not model_path.is_file():
+        return None
+    key = str(model_path.resolve())
+    if key not in _YOLO_CACHE:
+        _YOLO_CACHE[key] = YOLO(key)
+        logger.info("Model segmentasi ukuran YOLOv8s-Seg dimuat dari %s", model_path.name)
+    return _YOLO_CACHE[key]
+
+
+def segment_fish_yolo(
+    img: np.ndarray,
+    model_path: Path | None,
+    conf: float = 0.25,
+) -> tuple[np.ndarray | None, float | None]:
+    """Menjalankan YOLOv8s-Seg dan mengembalikan mask biner (h, w) ikan terbaik beserta confidence."""
+    model = load_yolo_size_model(model_path)
+    if model is None:
+        return None, None
+
+    h, w = img.shape[:2]
+    results = model.predict(img, conf=conf, verbose=False)
+    if not results or results[0].masks is None or len(results[0].masks.data) == 0:
+        return None, None
+
+    r0 = results[0]
+    masks_np = r0.masks.data.cpu().numpy()
+    confs = r0.boxes.conf.cpu().numpy() if r0.boxes is not None else np.ones(len(masks_np))
+
+    best_idx = int(np.argmax(confs))
+    raw_mask = (masks_np[best_idx] > 0.5).astype(np.uint8) * 255
+    mask_resized = cv2.resize(raw_mask, (w, h), interpolation=cv2.INTER_NEAREST)
+    return mask_resized, round(float(confs[best_idx]) * 100, 1)
 
 ARUCO_DICTS: dict[str, int] = {
     "DICT_4X4_50": cv2.aruco.DICT_4X4_50,
@@ -82,34 +132,52 @@ def estimate_fish_size(
     aruco_size_cm: float = 5.0,
     aruco_dict: str = "DICT_4X4_50",
     roi_pct: tuple[float, float, float, float] | None = None,
+    yolo_model_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Menghitung dimensi ikan dari kontur mask dengan prioritas kalibrasi ArUco Marker."""
+    """Menghitung dimensi ikan menggunakan YOLOv8s-Seg (utama) + kalibrasi ArUco Marker."""
     t0 = time.perf_counter()
     img = resize_long_side(decode_image_bytes(raw_bytes), WORK_SIZE)
     h, w = img.shape[:2]
 
+    # Deteksi ArUco: coba dictionary default dulu, lalu otomatis scan dictionary lain jika belum ketemu
     aruco_info = detect_aruco_marker(img, aruco_dict_name=aruco_dict)
+    used_aruco_dict = aruco_dict
+    if aruco_info is None:
+        for alt_dict in ARUCO_DICTS:
+            if alt_dict == aruco_dict:
+                continue
+            cand = detect_aruco_marker(img, aruco_dict_name=alt_dict)
+            if cand is not None:
+                aruco_info = cand
+                used_aruco_dict = alt_dict
+                break
 
     mask = None
     seg_mode = "tray_segmented"
+    yolo_conf: float | None = None
 
     if roi_pct is not None:
         mask = segment_grabcut(img, roi_pct=roi_pct)
         seg_mode = "manual_roi"
     else:
-        for use_border in (False, True):
-            m = segment_tray(img, 1.0, use_border_bg=use_border)
-            frac = float((m > 0).mean())
-            if 0.03 <= frac <= 0.70 and not _mask_touches_too_many_borders(m):
-                mask = m
-                seg_mode = "border_segmented" if use_border else "tray_segmented"
-                break
-        if mask is None:
-            m = segment_grabcut(img)
-            frac = float((m > 0).mean())
-            if 0.03 <= frac <= 0.78 and not _mask_touches_too_many_borders(m):
-                mask = m
-                seg_mode = "grabcut_segmented"
+        yolo_mask, yolo_conf = segment_fish_yolo(img, yolo_model_path)
+        if yolo_mask is not None and (yolo_mask > 0).sum() > 200:
+            mask = yolo_mask
+            seg_mode = "yolov8s_seg"
+        else:
+            for use_border in (False, True):
+                m = segment_tray(img, 1.0, use_border_bg=use_border)
+                frac = float((m > 0).mean())
+                if 0.03 <= frac <= 0.70 and not _mask_touches_too_many_borders(m):
+                    mask = m
+                    seg_mode = "border_segmented" if use_border else "tray_segmented"
+                    break
+            if mask is None:
+                m = segment_grabcut(img)
+                frac = float((m > 0).mean())
+                if 0.03 <= frac <= 0.78 and not _mask_touches_too_many_borders(m):
+                    mask = m
+                    seg_mode = "grabcut_segmented"
 
     warning = None
     if mask is None or mask.sum() == 0:
@@ -199,12 +267,14 @@ def estimate_fish_size(
         "aruco_detected": aruco_detected,
         "aruco_id": aruco_id,
         "aruco_size_cm": marker_cm,
-        "aruco_dict": aruco_dict,
+        "aruco_dict": used_aruco_dict,
         "aruco_box_pct": aruco_box_pct,
         "ref_width_cm": ref_cm,
         "length_line": {"start": _pt_pct(len_start), "end": _pt_pct(len_end)},
         "width_line": {"start": _pt_pct(wid_start), "end": _pt_pct(wid_end)},
         "segmentation_mode": seg_mode,
+        "model_used": "YOLOv8s-Seg + ArUco" if seg_mode == "yolov8s_seg" else "OpenCV Kontur + ArUco",
+        "yolo_confidence": yolo_conf,
         "warning": warning,
         "processing_ms": elapsed_ms,
     }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 
 from fastapi import APIRouter, Cookie, File, Form, HTTPException, Request, UploadFile
@@ -28,6 +29,7 @@ def health(request: Request):
         "default_skin_engine": cfg.get("default_skin_engine"),
         "eye_engines": orchestrator.eye_predictor.available_engines if ready else [],
         "eye_gate_ready": orchestrator.eye_predictor.gate_ready if ready else False,
+        "size_yolo_ready": orchestrator.size_estimator.yolo_ready if ready else False,
         "default_eye_engine": cfg.get("default_eye_engine", "ensemble"),
         "aruco_dicts": list(ARUCO_DICTS.keys()),
         "settings": cfg,
@@ -86,7 +88,8 @@ async def predict(
 
     try:
         uid = auth_service.verify_user_cookie(aqualens_user)
-        return orchestrator.run(
+        return await asyncio.to_thread(
+            orchestrator.run,
             raw_bytes=raw_bytes,
             filename=os.path.basename(file.filename or "upload.jpg"),
             mode=chosen_mode,
