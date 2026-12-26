@@ -422,15 +422,10 @@ def render_overlay_base64(
 
 
 # ==============================================================================
-# 5. PREDICTOR CLASS (MENDUKUNG HYBRID V2 TERBARU, DENSENET121 FINE-TUNE, & HYBRID LAMA)
+# 5. PREDICTOR CLASS (HYBRID V2 FINAL REFIT: SVM / RF / DENSENET121 FINE-TUNED)
 # ==============================================================================
 class FishFreshnessPredictor(BaseFishPredictor):
-    def __init__(
-        self,
-        hybrid_model_path: Path,
-        finetune_dir: Path | None = None,
-        hybrid_v2_dir: Path | None = None,
-    ):
+    def __init__(self, hybrid_v2_dir: Path):
         super().__init__()
         self.class_names: list[str] = ["segar", "kurang_segar", "busuk"]
         self.eval_tf = T.Compose([
@@ -439,49 +434,27 @@ class FishFreshnessPredictor(BaseFishPredictor):
             T.Normalize(IMNET_MEAN, IMNET_STD),
         ])
 
-        self.hybrid_model_path = hybrid_model_path
-        self.finetune_dir = finetune_dir
         self.hybrid_v2_dir = hybrid_v2_dir
 
-        # 1. Model Kulit Terbaru: Hybrid v2 (SVM / RF + DenseNet121 Frozen)
+        # Model Kulit: Hybrid v2 (SVM / RF + DenseNet121 Fine-Tuned Final Refit)
         self._hybrid_v2_loaded = False
+        self.backbone_name = "densenet121"
         self.v2_sc_a = self.v2_sc_b = self.v2_pca = self.v2_sc_z = None
         self.v2_svm = self.v2_rf = None
         self.v2_cnn = None
+        self.v2_classifier_head: nn.Module | None = None
+        self.v2_config: dict[str, Any] = {}
+        self.v2_cnn_mode = "finetuned"
         if hybrid_v2_dir is not None and (hybrid_v2_dir / "model_hybrid_svm_densenet121.joblib").is_file():
             self._ensure_hybrid_v2_loaded()
-
-        # 2. Model Opsional: E2 DenseNet121 Fine-Tune (5-Fold Ensemble)
-        self.finetune_models: list[nn.Module] = []
-        if finetune_dir is not None and finetune_dir.is_dir():
-            pt_files = sorted(finetune_dir.glob("fold*_densenet121.pt"))
-            for pt in pt_files:
-                net = models.densenet121(weights=None)
-                net.classifier = nn.Linear(net.classifier.in_features, len(self.class_names))
-                state = torch.load(pt, map_location=self.device, weights_only=True)
-                net.load_state_dict(state)
-                net.eval().to(self.device)
-                self.finetune_models.append(net)
-
-        # 3. Hybrid v1 lama (dimuat lazy saat dipilih)
-        self._hybrid_loaded = False
-        self.bundle = None
-        self.sc_a = self.sc_b = self.pca = self.sc_z = self.clf = None
-        self.cnn = None
 
     @property
     def hybrid_v2_ready(self) -> bool:
         return self._hybrid_v2_loaded
-        self.backbone_name = "densenet121"
-
-        if not self._hybrid_v2_loaded and not self.finetune_models:
-            self._ensure_hybrid_loaded()
 
     @property
     def default_engine(self) -> str:
-        if self._hybrid_v2_loaded:
-            return "hybrid_v2"
-        return "finetune" if self.finetune_models else "hybrid"
+        return "hybrid_v2"
 
     @property
     def available_engines(self) -> list[dict[str, str]]:
@@ -489,23 +462,18 @@ class FishFreshnessPredictor(BaseFishPredictor):
         if self._hybrid_v2_loaded:
             engines.append({
                 "id": "hybrid_v2",
-                "name": "Hybrid SVM + DenseNet121 Fine-Tuned (Terbaru)",
+                "name": "Hybrid SVM + DenseNet121 Fine-Tuned (Final Refit)",
             })
+            if self.v2_classifier_head is not None:
+                engines.append({
+                    "id": "densenet121_ft",
+                    "name": "DenseNet121 Fine-Tuned E2 (Final Refit)",
+                })
             if self.v2_rf is not None:
                 engines.append({
                     "id": "hybrid_v2_rf",
-                    "name": "Hybrid RF + DenseNet121 Fine-Tuned (Terbaru)",
+                    "name": "Hybrid RF + DenseNet121 Fine-Tuned (Final Refit)",
                 })
-        if self.finetune_models:
-            engines.append({
-                "id": "finetune",
-                "name": f"DenseNet121 Fine-Tune ({len(self.finetune_models)}-Fold)",
-            })
-        if self.hybrid_model_path.is_file():
-            engines.append({
-                "id": "hybrid",
-                "name": "Hybrid SVM + DenseNet121 (v1)",
-            })
         return engines
 
     def _ensure_hybrid_v2_loaded(self):
@@ -536,15 +504,26 @@ class FishFreshnessPredictor(BaseFishPredictor):
             if isinstance(sd, dict) and "model_state_dict" in sd:
                 sd = sd["model_state_dict"]
             cnn.load_state_dict(sd, strict=True)
+            self.v2_classifier_head = cnn.classifier.eval().to(self.device)
             cnn.classifier = nn.Identity()
-            self.v2_cnn_mode = "finetuned_best_fold"
+            self.v2_cnn_mode = str(self.v2_config.get("cnn_mode") or "finetuned")
         else:
             cnn = models.densenet121(weights=models.DenseNet121_Weights.IMAGENET1K_V1)
             cnn.classifier = nn.Identity()
+            self.v2_classifier_head = None
             self.v2_cnn_mode = "frozen_imagenet"
 
         self.v2_cnn = cnn.eval().to(self.device)
         self._hybrid_v2_loaded = True
+
+    @torch.no_grad()
+    def _predict_patches_densenet121_ft(self, crops_bgr: list[np.ndarray]) -> np.ndarray:
+        """Pipeline E2 DenseNet121 Two-Phase Fine-Tuning (Final Refit)."""
+        self._ensure_hybrid_v2_loaded()
+        batch = self._crops_to_tensor(crops_bgr)
+        feats = self.v2_cnn(batch)
+        logits = self.v2_classifier_head(feats)
+        return torch.softmax(logits, dim=1).cpu().numpy().astype(np.float64)
 
     @torch.no_grad()
     def _predict_patches_hybrid_v2(self, crops_bgr: list[np.ndarray], use_rf: bool = False) -> np.ndarray:
@@ -563,65 +542,12 @@ class FishFreshnessPredictor(BaseFishPredictor):
         clf = self.v2_rf if (use_rf and self.v2_rf is not None) else self.v2_svm
         return full_proba(clf, H, len(self.class_names))
 
-    def _ensure_hybrid_loaded(self):
-        if self._hybrid_loaded:
-            return
-        if not self.hybrid_model_path.is_file():
-            raise FileNotFoundError(f"File model hybrid tidak ditemukan: {self.hybrid_model_path}")
-
-        self.bundle = joblib.load(self.hybrid_model_path)
-        self.sc_a = self.bundle["sc_a"]
-        self.sc_b = self.bundle["sc_b"]
-        self.pca = self.bundle["pca"]
-        self.sc_z = self.bundle["sc_z"]
-        self.clf = self.bundle["clf"]
-        self.class_names = list(self.bundle.get("class_names", self.class_names))
-        self.backbone_name = str(self.bundle.get("backbone", "densenet121")).lower()
-
-        if self.backbone_name == "densenet121":
-            cnn = models.densenet121(weights=models.DenseNet121_Weights.IMAGENET1K_V1)
-            cnn.classifier = nn.Identity()
-        elif self.backbone_name == "efficientnet_b0":
-            cnn = models.efficientnet_b0(weights=models.EfficientNet_B0_Weights.IMAGENET1K_V1)
-            cnn.classifier = nn.Identity()
-        else:
-            raise ValueError(f"Backbone tidak didukung: {self.backbone_name}")
-
-        self.cnn = cnn.eval().to(self.device)
-        self._hybrid_loaded = True
-
     def _crops_to_tensor(self, crops_bgr: list[np.ndarray]) -> torch.Tensor:
         tensors = []
         for bgr in crops_bgr:
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             tensors.append(self.eval_tf(Image.fromarray(rgb)))
         return torch.stack(tensors, dim=0).to(self.device)
-
-    @torch.no_grad()
-    def _predict_patches_finetune(self, crops_bgr: list[np.ndarray]) -> np.ndarray:
-        """Ensemble 5-fold DenseNet121 Fine-Tune (rata-rata softmax seluruh fold)."""
-        batch = self._crops_to_tensor(crops_bgr)
-        probs_sum = np.zeros((len(crops_bgr), len(self.class_names)), dtype=np.float64)
-        for net in self.finetune_models:
-            logits = net(batch)
-            probs_sum += torch.softmax(logits, dim=1).cpu().numpy()
-        return probs_sum / len(self.finetune_models)
-
-    @torch.no_grad()
-    def _predict_patches_hybrid(self, crops_bgr: list[np.ndarray]) -> np.ndarray:
-        """Pipeline E3 Hybrid SVM (37 fitur klasik + DenseNet121 ImageNet + PCA + SVC)."""
-        self._ensure_hybrid_loaded()
-        Xc = np.stack([extract_classical_single(c) for c in crops_bgr], axis=0)
-        batch = self._crops_to_tensor(crops_bgr)
-        Xe = self.cnn(batch).cpu().numpy().astype(np.float32)
-
-        A = self.sc_a.transform(Xc)
-        Z = self.pca.transform(self.sc_b.transform(Xe))
-        H = np.hstack([
-            A / np.sqrt(A.shape[1]),
-            self.sc_z.transform(Z) / np.sqrt(Z.shape[1]),
-        ])
-        return full_proba(self.clf, H, len(self.class_names))
 
     def _mask_to_body_and_patches(
         self, img: np.ndarray, mask: np.ndarray, max_frac: float = 0.65
@@ -643,6 +569,71 @@ class FishFreshnessPredictor(BaseFishPredictor):
             patches = extract_patches(img, body)
         return body, patches
 
+    def _segment_and_extract_patches(
+        self, img: np.ndarray, roi_pct: tuple[float, float, float, float] | None
+    ) -> tuple[list[tuple[int, int, int, np.ndarray]], np.ndarray | None, np.ndarray | None, str, str | None]:
+        """Menjalankan segmentasi berlapis (Manual ROI -> CIELAB-Otsu -> GrabCut -> Center Fallback)."""
+        if roi_pct is not None:
+            mask = segment_grabcut(img, roi_pct=roi_pct)
+            body, cand = self._mask_to_body_and_patches(img, mask, max_frac=0.85)
+            if cand:
+                return cand, mask, body, "manual_roi_grabcut", None
+            h, w = img.shape[:2]
+            rx, ry, rw, rh = roi_pct
+            roi_mask = np.zeros((h, w), np.uint8)
+            roi_mask[max(0, int(ry / 100.0 * h)) : min(h, int((ry + rh) / 100.0 * h)),
+                     max(0, int(rx / 100.0 * w)) : min(w, int((rx + rw) / 100.0 * w))] = 255
+            return extract_patches(img, roi_mask), roi_mask, roi_mask, "manual_roi_box", None
+
+        for use_border in (False, True):
+            for fac in (1.0, 0.7):
+                mask = segment_tray(img, fac, use_border_bg=use_border)
+                body, cand = self._mask_to_body_and_patches(img, mask, max_frac=(0.65 if use_border else MAX_MASK_FRAC))
+                if cand:
+                    return cand, mask, body, ("border_segmented" if use_border else "tray_segmented"), None
+
+        mask = segment_grabcut(img, roi_pct=None)
+        body, cand = self._mask_to_body_and_patches(img, mask, max_frac=0.75)
+        if cand:
+            return cand, mask, body, "grabcut_segmented", None
+
+        warn = (
+            "Bentuk ikan sulit dipisahkan otomatis dari latar. "
+            "Gunakan tombol 'Tandai Area Ikan' untuk memilih badan ikan secara manual."
+        )
+        return extract_center_fallback_patches(img), None, None, "center_fallback", warn
+
+    def _run_engine_on_patches(self, crops: list[np.ndarray], chosen_engine: str) -> tuple[np.ndarray, str]:
+        if chosen_engine == "densenet121_ft" and self.v2_classifier_head is not None:
+            return self._predict_patches_densenet121_ft(crops), "DenseNet121 Fine-Tuned E2 (Final Refit)"
+        if chosen_engine == "hybrid_v2_rf" and self.v2_rf is not None:
+            return self._predict_patches_hybrid_v2(crops, use_rf=True), "Hybrid RF + DenseNet121 Fine-Tuned (Final Refit)"
+        return self._predict_patches_hybrid_v2(crops, use_rf=False), "Hybrid SVM + DenseNet121 Fine-Tuned (Final Refit)"
+
+    def _build_patch_details(
+        self,
+        patches: list[tuple[int, int, int, np.ndarray]],
+        patch_probs: np.ndarray,
+        patch_preds: list[int],
+        img_w: int,
+        img_h: int,
+    ) -> list[dict[str, Any]]:
+        details = []
+        for idx, ((x, y, bsize, _), probs_row, cls_idx) in enumerate(zip(patches, patch_probs, patch_preds)):
+            p_key = self.class_names[cls_idx]
+            details.append({
+                "id": idx + 1,
+                "x_pct": round(x / img_w * 100, 2),
+                "y_pct": round(y / img_h * 100, 2),
+                "w_pct": round(bsize / img_w * 100, 2),
+                "h_pct": round(bsize / img_h * 100, 2),
+                "label": p_key,
+                "display_label": LABEL_INFO.get(p_key, {"display": p_key})["display"],
+                "confidence": round(float(probs_row[cls_idx]) * 100, 1),
+                "probabilities": {name: round(float(probs_row[i]) * 100, 1) for i, name in enumerate(self.class_names)},
+            })
+        return details
+
     def predict(
         self,
         raw_bytes: bytes,
@@ -650,116 +641,19 @@ class FishFreshnessPredictor(BaseFishPredictor):
         engine: str | None = None,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
-
         chosen_engine = (engine or self.default_engine).lower()
-        if chosen_engine == "finetune" and not self.finetune_models:
-            chosen_engine = "hybrid"
+        img = resize_long_side(decode_image_bytes(raw_bytes), WORK_SIZE)
 
-        img = decode_image_bytes(raw_bytes)
-        img = resize_long_side(img, WORK_SIZE)
-
-        patches: list[tuple[int, int, int, np.ndarray]] = []
-        used_mask: np.ndarray | None = None
-        used_body: np.ndarray | None = None
-        warning: str | None = None
-        segmentation_mode = "tray_segmented"
-
-        if roi_pct is not None:
-            # Mode pilihan area manual oleh user -> GrabCut fokus di dalam kotak pilihan
-            mask = segment_grabcut(img, roi_pct=roi_pct)
-            body, cand_patches = self._mask_to_body_and_patches(img, mask, max_frac=0.85)
-            if cand_patches:
-                patches, used_mask, used_body = cand_patches, mask, body
-                segmentation_mode = "manual_roi_grabcut"
-            else:
-                # Fallback ketat di dalam kotak ROI yang digambar user
-                h, w = img.shape[:2]
-                rx, ry, rw, rh = roi_pct
-                x0 = max(0, int(rx / 100.0 * w))
-                y0 = max(0, int(ry / 100.0 * h))
-                x1 = min(w, int((rx + rw) / 100.0 * w))
-                y1 = min(h, int((ry + rh) / 100.0 * h))
-                roi_mask = np.zeros((h, w), np.uint8)
-                roi_mask[y0:y1, x0:x1] = 255
-                patches = extract_patches(img, roi_mask)
-                used_mask, used_body = roi_mask, roi_mask
-                segmentation_mode = "manual_roi_box"
-        else:
-            # Tier 1: Segmentasi nampan standar (identik 02_preprocessing.py) + varian border-bg
-            for use_border in (False, True):
-                for fac in (1.0, 0.7):
-                    mask = segment_tray(img, fac, use_border_bg=use_border)
-                    max_f = MAX_MASK_FRAC if not use_border else 0.65
-                    body, cand_patches = self._mask_to_body_and_patches(img, mask, max_frac=max_f)
-                    if cand_patches:
-                        patches, used_mask, used_body = cand_patches, mask, body
-                        segmentation_mode = "border_segmented" if use_border else "tray_segmented"
-                        break
-                if patches:
-                    break
-
-            # Tier 2: GrabCut otomatis untuk latar bebas (meja, piring, es, foto close-up)
-            if not patches:
-                mask = segment_grabcut(img, roi_pct=None)
-                body, cand_patches = self._mask_to_body_and_patches(img, mask, max_frac=0.75)
-                if cand_patches:
-                    patches, used_mask, used_body = cand_patches, mask, body
-                    segmentation_mode = "grabcut_segmented"
-
-        if not patches:
-            segmentation_mode = "center_fallback"
-            patches = extract_center_fallback_patches(img)
-            warning = (
-                "Bentuk ikan sulit dipisahkan otomatis dari latar. "
-                "Gunakan tombol 'Tandai Area Ikan' untuk memilih badan ikan secara manual."
-            )
-
+        patches, used_mask, used_body, segmentation_mode, warning = self._segment_and_extract_patches(img, roi_pct)
         crops = [crop for _, _, _, crop in patches]
-
-        # Tahap 2 & 3: Prediksi per patch sesuai engine terpilih
-        if chosen_engine == "hybrid_v2" and self._hybrid_v2_loaded:
-            patch_probs = self._predict_patches_hybrid_v2(crops, use_rf=False)
-            model_used = "Hybrid SVM + DenseNet121 (Terbaru)"
-        elif chosen_engine == "hybrid_v2_rf" and self._hybrid_v2_loaded:
-            patch_probs = self._predict_patches_hybrid_v2(crops, use_rf=True)
-            model_used = "Hybrid RF + DenseNet121 (Terbaru)"
-        elif chosen_engine == "finetune" and self.finetune_models:
-            patch_probs = self._predict_patches_finetune(crops)
-            model_used = f"DenseNet121 Fine-Tune ({len(self.finetune_models)}-Fold)"
-        else:
-            patch_probs = self._predict_patches_hybrid(crops)
-            model_used = "Hybrid SVM + DenseNet121 (v1)"
-
+        patch_probs, model_used = self._run_engine_on_patches(crops, chosen_engine)
         patch_preds = patch_probs.argmax(axis=1).tolist()
 
-        # Tahap 4: Agregasi patch -> foto (rata-rata probabilitas, utils_project.py)
         mean_probs = patch_probs.mean(axis=0)
         pred_idx = int(np.argmax(mean_probs))
         pred_key = self.class_names[pred_idx]
         info = LABEL_INFO.get(pred_key, {"display": pred_key, "recommendation": ""})
-
-        overlay_b64 = render_overlay_base64(img, used_mask, used_body, patches, patch_preds)
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-
         img_h, img_w = img.shape[:2]
-        patch_details = []
-        for idx, ((x, y, bsize, _), probs_row, cls_idx) in enumerate(zip(patches, patch_probs, patch_preds)):
-            p_key = self.class_names[cls_idx]
-            p_info = LABEL_INFO.get(p_key, {"display": p_key})
-            patch_details.append({
-                "id": idx + 1,
-                "x_pct": round(x / img_w * 100, 2),
-                "y_pct": round(y / img_h * 100, 2),
-                "w_pct": round(bsize / img_w * 100, 2),
-                "h_pct": round(bsize / img_h * 100, 2),
-                "label": p_key,
-                "display_label": p_info["display"],
-                "confidence": round(float(probs_row[cls_idx]) * 100, 1),
-                "probabilities": {
-                    name: round(float(probs_row[i]) * 100, 1)
-                    for i, name in enumerate(self.class_names)
-                },
-            })
 
         return {
             "label": pred_key,
@@ -767,16 +661,13 @@ class FishFreshnessPredictor(BaseFishPredictor):
             "description": SKIN_DESCRIPTIONS.get(pred_key, info["recommendation"]),
             "recommendation": info["recommendation"],
             "confidence": round(float(mean_probs[pred_idx]) * 100, 1),
-            "probabilities": {
-                name: round(float(mean_probs[i]) * 100, 1)
-                for i, name in enumerate(self.class_names)
-            },
+            "probabilities": {name: round(float(mean_probs[i]) * 100, 1) for i, name in enumerate(self.class_names)},
             "n_patches": len(patches),
-            "patches": patch_details,
+            "patches": self._build_patch_details(patches, patch_probs, patch_preds, img_w, img_h),
             "model_used": model_used,
             "engine": chosen_engine,
             "segmentation_mode": segmentation_mode,
             "warning": warning,
-            "overlay_image": overlay_b64,
-            "processing_ms": elapsed_ms,
+            "overlay_image": render_overlay_base64(img, used_mask, used_body, patches, patch_preds),
+            "processing_ms": int((time.perf_counter() - t0) * 1000),
         }

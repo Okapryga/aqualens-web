@@ -66,8 +66,6 @@ class AppConfig:
     sqlite_path: Path = DATA_DIR / "aqualens.db"
 
     skin_hybrid_v2_dir: Path = BASE_DIR / "models" / "skin" / "hybrid_v2"
-    skin_finetune_dir: Path = BASE_DIR / "models" / "skin" / "densenet121_finetune"
-    skin_hybrid_v1_path: Path = BASE_DIR / "models" / "skin" / "hybrid_svm" / "fish_hybrid_densenet121.joblib"
     eye_models_dir: Path = BASE_DIR / "models" / "eye"
     size_yolo_model_path: Path = BASE_DIR / "models" / "size" / "best.pt"
 

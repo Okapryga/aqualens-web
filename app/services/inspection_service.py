@@ -94,6 +94,7 @@ class InspectionOrchestrator:
         aruco_dict: str | None = None,
         roi_pct: tuple[float, float, float, float] | None = None,
         eye_roi_pct: tuple[float, float, float, float] | None = None,
+        manual_cal: tuple[float, float, float, float, float] | None = None,
         user_id: int | None = None,
     ) -> dict[str, Any]:
         chosen_mode = mode.lower().strip()
@@ -135,6 +136,7 @@ class InspectionOrchestrator:
                 aruco_size_cm=used_aruco_cm,
                 aruco_dict=used_aruco_dict,
                 roi_pct=roi_pct,
+                manual_cal=manual_cal,
             )
             if chosen_mode in ("all", "size")
             else None

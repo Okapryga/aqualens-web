@@ -30,7 +30,12 @@ const scanOverlay = document.getElementById("scanOverlay");
 const areaToolsBar = document.getElementById("areaToolsBar");
 const btnToggleRoi = document.getElementById("btnToggleRoi");
 const btnPlaceEye = document.getElementById("btnPlaceEye");
+const eyeSizeControls = document.getElementById("eyeSizeControls");
+const btnEyeShrink = document.getElementById("btnEyeShrink");
+const btnEyeGrow = document.getElementById("btnEyeGrow");
 const btnClearRoi = document.getElementById("btnClearRoi");
+const eyeGradcamSection = document.getElementById("eyeGradcamSection");
+const eyeGradcamGrid = document.getElementById("eyeGradcamGrid");
 const btnReset = document.getElementById("btnReset");
 const btnDetect = document.getElementById("btnDetect");
 const errorBox = document.getElementById("errorBox");
@@ -367,6 +372,8 @@ btnReset.addEventListener("click", () => {
   fileInput.value = "";
   clearRoi();
   eyeLayer.classList.add("hidden");
+  if (eyeSizeControls) eyeSizeControls.classList.add("hidden");
+  if (eyeGradcamSection) eyeGradcamSection.classList.add("hidden");
   if (btnPlaceEye) btnPlaceEye.classList.remove("bg-primary-container", "text-on-primary-container");
   previewBox.classList.add("hidden");
   cameraBox.classList.add("hidden");
@@ -396,6 +403,59 @@ btnToggleRoi.addEventListener("click", () => {
   }
 });
 
+function makeSquareEyeRoi(cxPct, cyPct, sideFrac = 0.22) {
+  const natW = (originalImgObj && originalImgObj.naturalWidth) || previewImage.naturalWidth || 4;
+  const natH = (originalImgObj && originalImgObj.naturalHeight) || previewImage.naturalHeight || 3;
+  const minDim = Math.min(natW, natH);
+  const clampedFrac = Math.max(0.10, Math.min(0.85, sideFrac));
+  const sidePx = clampedFrac * minDim;
+  const wPct = Math.min(98, (sidePx / natW) * 100);
+  const hPct = Math.min(98, (sidePx / natH) * 100);
+  const xPct = Math.max(0, Math.min(100 - wPct, cxPct - wPct / 2));
+  const yPct = Math.max(0, Math.min(100 - hPct, cyPct - hPct / 2));
+  return { x_pct: xPct, y_pct: yPct, w_pct: wPct, h_pct: hPct, side_frac: clampedFrac };
+}
+
+function applyEyeBboxStyle(box) {
+  if (!box) return;
+  eyeBbox.style.left = `${box.x_pct}%`;
+  eyeBbox.style.top = `${box.y_pct}%`;
+  eyeBbox.style.width = `${box.w_pct}%`;
+  eyeBbox.style.height = `${box.h_pct}%`;
+}
+
+function renderEyeGradcam(eye) {
+  if (!eyeGradcamSection || !eyeGradcamGrid) return;
+  const modelsList = (eye && Array.isArray(eye.per_model) ? eye.per_model : []).filter((m) => m.gradcam_image);
+  if (!modelsList.length && eye && eye.gradcam_image) {
+    modelsList.push({
+      name: eye.model_used || "Model Mata",
+      display_label: eye.display_label,
+      confidence: eye.confidence,
+      gradcam_image: eye.gradcam_image,
+    });
+  }
+  if (!modelsList.length) {
+    eyeGradcamSection.classList.add("hidden");
+    eyeGradcamGrid.innerHTML = "";
+    return;
+  }
+  const esc = window.AquaUtils.escapeHtml;
+  eyeGradcamGrid.className = modelsList.length === 1 ? "grid grid-cols-1 max-w-[160px] gap-2" : "grid grid-cols-3 gap-2";
+  eyeGradcamGrid.innerHTML = modelsList
+    .map((m) => {
+      const shortName = esc(String(m.name || "Model").replace(" v3 (Mata)", ""));
+      return `
+        <div class="flex flex-col gap-1 p-1.5 rounded bg-surface-container border border-outline text-center">
+          <img src="${m.gradcam_image}" alt="Grad-CAM ${shortName}" class="w-full aspect-square object-cover rounded border border-outline" />
+          <span class="text-[10px] font-bold text-on-surface truncate" title="${shortName}">${shortName}</span>
+          <span class="text-[10px] font-semibold text-primary tabular-nums">${esc(m.display_label)} (${m.confidence}%)</span>
+        </div>`;
+    })
+    .join("");
+  eyeGradcamSection.classList.remove("hidden");
+}
+
 if (btnPlaceEye) {
   btnPlaceEye.addEventListener("click", () => {
     roiMode = false;
@@ -403,25 +463,40 @@ if (btnPlaceEye) {
     btnToggleRoi.classList.remove("bg-primary-container", "text-on-primary-container");
 
     if (!manualEyeRoi) {
-      manualEyeRoi = { x_pct: 22, y_pct: 36, w_pct: 18, h_pct: 22 };
+      manualEyeRoi = makeSquareEyeRoi(30, 45, 0.24);
+    } else {
+      const cx = manualEyeRoi.x_pct + manualEyeRoi.w_pct / 2;
+      const cy = manualEyeRoi.y_pct + manualEyeRoi.h_pct / 2;
+      manualEyeRoi = makeSquareEyeRoi(cx, cy, manualEyeRoi.side_frac || 0.24);
     }
-    eyeBbox.style.left = `${manualEyeRoi.x_pct}%`;
-    eyeBbox.style.top = `${manualEyeRoi.y_pct}%`;
-    eyeBbox.style.width = `${manualEyeRoi.w_pct}%`;
-    eyeBbox.style.height = `${manualEyeRoi.h_pct}%`;
+    applyEyeBboxStyle(manualEyeRoi);
     eyeLayer.classList.remove("hidden");
+    if (eyeSizeControls) eyeSizeControls.classList.remove("hidden");
     if (eyeLoupe && !lastResult) eyeLoupe.classList.add("hidden");
     btnPlaceEye.classList.add("bg-primary-container", "text-on-primary-container");
     btnClearRoi.classList.remove("hidden");
-    canvasHint.textContent = "Geser lingkaran biru (MATA) tepat ke posisi mata ikan, lalu klik Cek Kesegaran Sekarang.";
+    canvasHint.textContent = "Geser bulatan crop 1:1 tepat ke bola mata ikan (gunakan −/+ untuk atur ukuran), lalu klik Cek Kesegaran Sekarang.";
     canvasHint.classList.remove("hidden");
   });
 }
+
+function adjustEyeCropSize(delta) {
+  if (!manualEyeRoi) return;
+  const cx = manualEyeRoi.x_pct + manualEyeRoi.w_pct / 2;
+  const cy = manualEyeRoi.y_pct + manualEyeRoi.h_pct / 2;
+  const curFrac = manualEyeRoi.side_frac || 0.24;
+  manualEyeRoi = makeSquareEyeRoi(cx, cy, curFrac + delta);
+  applyEyeBboxStyle(manualEyeRoi);
+}
+
+if (btnEyeShrink) btnEyeShrink.addEventListener("click", () => adjustEyeCropSize(-0.05));
+if (btnEyeGrow) btnEyeGrow.addEventListener("click", () => adjustEyeCropSize(0.05));
 
 btnClearRoi.addEventListener("click", () => {
   clearRoi();
   manualEyeRoi = null;
   if (!lastResult) eyeLayer.classList.add("hidden");
+  if (eyeSizeControls) eyeSizeControls.classList.add("hidden");
   if (btnPlaceEye) btnPlaceEye.classList.remove("bg-primary-container", "text-on-primary-container");
   canvasHint.classList.add("hidden");
   showToast("Area manual direset ke deteksi otomatis.");
@@ -644,6 +719,7 @@ function renderEyeOverlay(eye) {
           eyeLoupeImg.src = eye.eye_crop_image;
         }
         eyeLoupeTag.textContent = `${eye.display_label} (${eye.confidence}%)`;
+        renderEyeGradcam(eye);
         showToast(`Area mata diperbarui: ${eye.display_label} (${eye.confidence}%)`);
       }
     } catch {
@@ -717,11 +793,13 @@ function renderResult(data) {
       eyeCropThumb.classList.remove("hidden");
     }
     renderEyeOverlay(eye);
+    renderEyeGradcam(eye);
   } else {
     eyeLabelText.textContent = "Tidak tersedia";
     eyeConfText.textContent = "-";
     eyeDescText.textContent = "";
     eyeCropThumb.classList.add("hidden");
+    renderEyeGradcam(null);
   }
 
   if (selectedFreshMode === "eye" || data.eye_only_detected || !skin) {

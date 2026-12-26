@@ -219,6 +219,25 @@ class TestEyeV3Pipeline(unittest.TestCase):
         with self.assertRaises(ValueError):
             pred.predict(blank_jpg.getvalue(), strict_gate=True)
 
+    def test_eye_gradcam_and_square_1x1_crop(self):
+        pred = EyeFreshnessPredictor(CONFIG.eye_models_dir)
+        buf = io.BytesIO()
+        Image.new("RGB", (400, 200), (90, 110, 130)).save(buf, format="JPEG")
+
+        # Uji ROI tidak persegi (20% x 40%) -> backend wajib mengunci rasio 1:1
+        out = pred.predict(buf.getvalue(), roi_pct=(30.0, 20.0, 20.0, 40.0), engine="ensemble", strict_gate=False)
+        self.assertEqual(out["crop_mode"], "manual_roi_1x1")
+        box = out["eye_box"]
+        px_w = round(box["w_pct"] / 100.0 * 400)
+        px_h = round(box["h_pct"] / 100.0 * 200)
+        self.assertAlmostEqual(px_w, px_h, delta=2)
+
+        # Uji Grad-CAM real-time untuk seluruh 3 arsitektur
+        self.assertTrue(out["gradcam_image"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(len(out["per_model"]), 3)
+        for m in out["per_model"]:
+            self.assertTrue(m["gradcam_image"].startswith("data:image/jpeg;base64,"))
+
 
 if __name__ == "__main__":
     unittest.main()

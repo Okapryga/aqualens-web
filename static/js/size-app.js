@@ -156,6 +156,8 @@ function loadSelectedFile(file) {
   currentFile = file;
   originalUrl = URL.createObjectURL(file);
   clearRoi();
+  resetManualCal();
+  lastSizeResult = null;
   sizeSvgLayer.innerHTML = "";
   sizeSvgLayer.classList.add("hidden");
 
@@ -163,6 +165,7 @@ function loadSelectedFile(file) {
   dropzone.classList.add("hidden");
   cameraBox.classList.add("hidden");
   previewBox.classList.remove("hidden");
+  if (btnToggleCal) btnToggleCal.classList.remove("hidden");
   btnToggleRoi.classList.remove("hidden");
   btnReset.classList.remove("hidden");
   btnMeasure.disabled = false;
@@ -178,8 +181,11 @@ btnReset.addEventListener("click", () => {
   originalUrl = null;
   fileInput.value = "";
   clearRoi();
+  resetManualCal();
+  lastSizeResult = null;
   previewBox.classList.add("hidden");
   dropzone.classList.remove("hidden");
+  if (btnToggleCal) btnToggleCal.classList.add("hidden");
   btnToggleRoi.classList.add("hidden");
   btnReset.classList.add("hidden");
   btnMeasure.disabled = true;
@@ -190,6 +196,9 @@ btnReset.addEventListener("click", () => {
 btnToggleRoi.addEventListener("click", () => {
   roiMode = !roiMode;
   if (roiMode) {
+    calMode = false;
+    if (calLayer) calLayer.classList.add("hidden");
+    if (btnToggleCal) btnToggleCal.classList.remove("bg-primary-container", "text-on-primary-container");
     roiLayer.classList.remove("hidden");
     btnToggleRoi.classList.add("bg-primary-container", "text-on-primary-container");
     canvasHint.textContent = "Seret kotak di sekitar tubuh ikan untuk pengukuran manual.";
@@ -249,6 +258,101 @@ roiLayer.addEventListener("pointerup", () => {
   }
 });
 
+const sizeFlText = document.getElementById("sizeFlText");
+const sizeSlText = document.getElementById("sizeSlText");
+const sizeTailText = document.getElementById("sizeTailText");
+const sizeRatioText = document.getElementById("sizeRatioText");
+const sizePcaText = document.getElementById("sizePcaText");
+const sizeTiltWarningBox = document.getElementById("sizeTiltWarningBox");
+const btnToggleCal = document.getElementById("btnToggleCal");
+const manualCalBar = document.getElementById("manualCalBar");
+const manualCalStatus = document.getElementById("manualCalStatus");
+const manualCalRefCm = document.getElementById("manualCalRefCm");
+const btnClearCal = document.getElementById("btnClearCal");
+const calLayer = document.getElementById("calLayer");
+
+let calMode = false;
+let manualCalPoints = [];
+
+function renderCalPreviewOverlay() {
+  if (!manualCalPoints.length) {
+    if (!lastSizeResult) {
+      sizeSvgLayer.innerHTML = "";
+      sizeSvgLayer.classList.add("hidden");
+    }
+    return;
+  }
+  const ptsSvg = [];
+  manualCalPoints.forEach((pt, idx) => {
+    ptsSvg.push(`<circle cx="${pt.x}" cy="${pt.y}" r="1.4" fill="#F59E0B" stroke="#FFFFFF" stroke-width="0.4" />`);
+    ptsSvg.push(`<text x="${pt.x + 1.8}" y="${Math.max(4, pt.y - 1)}" fill="#B45309" font-size="3" font-weight="bold">P${idx + 1}</text>`);
+  });
+  if (manualCalPoints.length === 2) {
+    const [a, b] = manualCalPoints;
+    ptsSvg.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#F59E0B" stroke-width="0.7" stroke-dasharray="1.4,0.8" />`);
+  }
+  sizeSvgLayer.innerHTML = ptsSvg.join("");
+  sizeSvgLayer.classList.remove("hidden");
+}
+
+function resetManualCal() {
+  calMode = false;
+  manualCalPoints = [];
+  if (calLayer) calLayer.classList.add("hidden");
+  if (manualCalBar) manualCalBar.classList.add("hidden");
+  if (btnToggleCal) btnToggleCal.classList.remove("bg-primary-container", "text-on-primary-container");
+  if (manualCalStatus) manualCalStatus.textContent = "Klik 2 titik ujung benda acuan pada foto (mis. penggaris / kartu).";
+}
+
+if (btnToggleCal) {
+  btnToggleCal.addEventListener("click", () => {
+    calMode = !calMode;
+    if (calMode) {
+      roiMode = false;
+      roiLayer.classList.add("hidden");
+      btnToggleRoi.classList.remove("bg-primary-container", "text-on-primary-container");
+      manualCalPoints = [];
+      calLayer.classList.remove("hidden");
+      manualCalBar.classList.remove("hidden");
+      btnToggleCal.classList.add("bg-primary-container", "text-on-primary-container");
+      manualCalStatus.textContent = "Klik Titik 1 ujung benda acuan pada foto...";
+    } else {
+      calLayer.classList.add("hidden");
+      btnToggleCal.classList.remove("bg-primary-container", "text-on-primary-container");
+    }
+  });
+}
+
+if (btnClearCal) {
+  btnClearCal.addEventListener("click", () => {
+    manualCalPoints = [];
+    manualCalStatus.textContent = "Titik direset. Klik Titik 1 ujung benda acuan pada foto...";
+    if (calMode) calLayer.classList.remove("hidden");
+    renderCalPreviewOverlay();
+  });
+}
+
+if (calLayer) {
+  calLayer.addEventListener("click", (e) => {
+    if (!calMode) return;
+    const rect = previewImage.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    if (manualCalPoints.length >= 2) manualCalPoints = [];
+    manualCalPoints.push({ x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) });
+    renderCalPreviewOverlay();
+    if (manualCalPoints.length === 1) {
+      manualCalStatus.textContent = "Titik 1 disimpan. Sekarang klik Titik 2 ujung benda acuan...";
+    } else {
+      calMode = false;
+      calLayer.classList.add("hidden");
+      btnToggleCal.classList.remove("bg-primary-container", "text-on-primary-container");
+      manualCalStatus.textContent = `2 titik kalibrasi siap (${manualCalRefCm.value} cm). Klik Ukur Ikan Sekarang.`;
+      showToast("Kalibrasi manual 2 titik siap. Klik Ukur Ikan Sekarang.");
+    }
+  });
+}
+
 let lastSizeResult = null;
 const stateLoading = document.getElementById("stateLoading");
 const btnDownloadSizeCard = document.getElementById("btnDownloadSizeCard");
@@ -258,19 +362,23 @@ if (btnDownloadSizeCard) {
     if (!lastSizeResult) return;
     const s = lastSizeResult;
     window.AquaUtils.downloadResultCard({
-      title: "Kartu Hasil Pengukuran Dimensi Ikan",
-      badge: `${s.length_cm} cm × ${s.width_cm} cm`,
-      badgeColor: "#066C79",
-      subtitle: s.aruco_detected ? `Kalibrasi ArUco ID #${s.aruco_id} (${s.aruco_size_cm} cm)` : `Estimasi Nampan (${s.ref_width_cm} cm)`,
+      title: "Kartu Hasil Morfometrik Ikan (YOLOv8-Seg + PCA)",
+      badge: s.calibrated ? `TL ${s.tl_cm} cm` : `TL ${s.tl_px} px (Belum Terkalibrasi)`,
+      badgeColor: s.calibrated ? "#066C79" : "#D97706",
+      subtitle: s.aruco_detected
+        ? `ArUco ID #${s.aruco_id} (${s.aruco_size_cm} cm)${s.tilt_ratio ? ` • R_tilt ${s.tilt_ratio}` : ""}`
+        : s.calibration_method === "manual_2point"
+        ? `Kalibrasi Manual 2 Titik (${s.aruco_size_cm} cm)`
+        : "Mode Piksel & Rasio (Tanpa Kalibrasi cm)",
       metrics: [
-        { label: "Panjang Total", value: `${s.length_cm} cm` },
-        { label: "Lebar Badan", value: `${s.width_cm} cm` },
-        { label: "Kategori Ukuran", value: `${s.category} (${s.category_desc})` },
-        { label: "Luas Kontur", value: `${s.area_cm2} cm²` },
+        { label: "Total Length (TL)", value: s.calibrated ? `${s.tl_cm} cm (${s.tl_px} px)` : `${s.tl_px} px` },
+        { label: "Fork Length (FL)", value: s.calibrated ? `${s.fl_cm} cm (FL/TL ${s.fl_tl_ratio})` : `${s.fl_px} px (FL/TL ${s.fl_tl_ratio})` },
+        { label: "Standard Length (SL)", value: s.calibrated ? `${s.sl_cm} cm (SL/TL ${s.sl_tl_ratio})` : `${s.sl_px} px (SL/TL ${s.sl_tl_ratio})` },
+        { label: "Tipe Ekor / Kategori", value: `${s.tail_type === "forked" ? "Bercagak (Forked)" : "Rata/Bulat"} • ${s.category}` },
       ],
-      note: s.warning || "Pengukuran otomatis berbasis kalibrasi marker ArUco AquaLens AI.",
+      note: s.warning || "Ekstraksi morfometrik otomatis berbasis YOLOv8-Seg, PCA, dan kalibrasi skala 2D.",
       imageEl: previewImage,
-      filename: `aqualens_ukuran_${s.length_cm}cm.png`,
+      filename: `aqualens_morfometrik_${s.calibrated ? `${s.tl_cm}cm` : `${s.tl_px}px`}.png`,
     });
     showToast("Kartu ukuran PNG berhasil diunduh.");
   });
@@ -295,6 +403,13 @@ btnMeasure.addEventListener("click", async () => {
       fd.append("roi_w", manualRoi.w.toFixed(2));
       fd.append("roi_h", manualRoi.h.toFixed(2));
     }
+    if (manualCalPoints.length === 2 && manualCalRefCm && Number(manualCalRefCm.value) > 0) {
+      fd.append("cal_x1", manualCalPoints[0].x.toFixed(2));
+      fd.append("cal_y1", manualCalPoints[0].y.toFixed(2));
+      fd.append("cal_x2", manualCalPoints[1].x.toFixed(2));
+      fd.append("cal_y2", manualCalPoints[1].y.toFixed(2));
+      fd.append("cal_ref_cm", Number(manualCalRefCm.value).toFixed(2));
+    }
 
     const res = await fetch("/api/predict", { method: "POST", body: fd });
     const data = await window.AquaUtils.parseJsonSafe(res);
@@ -308,42 +423,73 @@ btnMeasure.addEventListener("click", async () => {
     stateIdle.classList.add("hidden");
     stateResult.classList.remove("hidden");
 
-    sizeLengthText.textContent = `${s.length_cm} cm`;
-    sizeWidthText.textContent = `${s.width_cm} cm`;
-    if (sizeWeightText) sizeWeightText.textContent = `${s.est_weight_g} g`;
+    const fmtDim = (cmVal, pxVal) => (s.calibrated && cmVal !== null && cmVal !== undefined ? `${cmVal} cm` : `${pxVal} px`);
+    sizeLengthText.textContent = fmtDim(s.tl_cm ?? s.length_cm, s.tl_px);
+    if (sizeFlText) sizeFlText.textContent = fmtDim(s.fl_cm, s.fl_px);
+    if (sizeSlText) sizeSlText.textContent = fmtDim(s.sl_cm, s.sl_px);
+    sizeWidthText.textContent = fmtDim(s.width_cm, s.width_px);
+    if (sizeTailText) sizeTailText.textContent = s.tail_type === "forked" ? "Ekor Bercagak (Forked)" : "Ekor Rata / Bulat (Non-Forked)";
+    if (sizeRatioText) sizeRatioText.textContent = `FL/TL = ${s.fl_tl_ratio} • SL/TL = ${s.sl_tl_ratio}`;
     sizeCategoryText.textContent = `${s.category} — ${s.category_desc}`;
-    sizeAreaText.textContent = `${s.area_cm2} cm²`;
+    sizeAreaText.textContent = s.calibrated && s.area_cm2 !== null ? `${s.area_cm2} cm²` : "Belum terkalibrasi";
+    if (sizePcaText) sizePcaText.textContent = `${s.pca_angle_deg ?? 0}°`;
     sizeMsText.textContent = `${s.processing_ms} ms`;
 
     if (s.aruco_detected) {
       calibrationBadge.textContent = `ArUco ID #${s.aruco_id} (${s.aruco_size_cm} cm)`;
       calibrationBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-success-container text-on-success-container";
+    } else if (s.calibration_method === "manual_2point") {
+      calibrationBadge.textContent = `Manual 2 Titik (${s.aruco_size_cm} cm)`;
+      calibrationBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary-container text-on-primary-container";
     } else {
-      calibrationBadge.textContent = `Estimasi Nampan (${s.ref_width_cm} cm)`;
+      calibrationBadge.textContent = "Mode Piksel & Rasio";
       calibrationBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-warning-container text-on-warning-container";
     }
 
-    if (s.warning) {
+    if (sizeTiltWarningBox) {
+      if (s.tilt_warning) {
+        sizeTiltWarningBox.textContent = `Kemiringan kamera terdeteksi (R_tilt = ${s.tilt_ratio} > 1.15). Ambil foto lebih tegak lurus dari atas agar hasil akurat.`;
+        sizeTiltWarningBox.classList.remove("hidden");
+      } else {
+        sizeTiltWarningBox.classList.add("hidden");
+      }
+    }
+
+    if (s.warning && !s.tilt_warning) {
       sizeWarningBox.textContent = s.warning;
       sizeWarningBox.classList.remove("hidden");
     } else {
       sizeWarningBox.classList.add("hidden");
     }
 
-    // Draw ArUco polygon and length/width lines
+    // Draw ArUco polygon, manual 2-point line, and TL / FL / SL / Width lines
     const parts = [];
     if (s.aruco_detected && Array.isArray(s.aruco_box_pct)) {
       const pts = s.aruco_box_pct.map((pt) => `${pt.x_pct},${pt.y_pct}`).join(" ");
       parts.push(`<polygon points="${pts}" fill="rgba(16,185,129,0.22)" stroke="#10B981" stroke-width="0.6" />`);
       const p0 = s.aruco_box_pct[0];
-      parts.push(`<text x="${p0.x_pct}" y="${Math.max(4, p0.y_pct - 1.5)}" fill="#10B981" font-size="3.2" font-weight="bold">ArUco #${s.aruco_id}</text>`);
+      parts.push(`<text x="${p0.x_pct}" y="${Math.max(4, p0.y_pct - 1.5)}" fill="#10B981" font-size="3.0" font-weight="bold">ArUco #${s.aruco_id} (${s.aruco_size_cm}cm)</text>`);
+    }
+    if (s.manual_cal_line) {
+      const { start, end, ref_cm } = s.manual_cal_line;
+      parts.push(`<line x1="${start.x_pct}" y1="${start.y_pct}" x2="${end.x_pct}" y2="${end.y_pct}" stroke="#F59E0B" stroke-width="0.7" stroke-dasharray="1.4,0.8" />`);
+      parts.push(`<circle cx="${start.x_pct}" cy="${start.y_pct}" r="1.2" fill="#F59E0B" /><circle cx="${end.x_pct}" cy="${end.y_pct}" r="1.2" fill="#F59E0B" />`);
+      parts.push(`<text x="${(start.x_pct + end.x_pct) / 2}" y="${Math.max(4, (start.y_pct + end.y_pct) / 2 - 1.5)}" fill="#B45309" font-size="3.0" font-weight="bold" text-anchor="middle">Acuan ${ref_cm} cm</text>`);
     }
     if (s.length_line) {
       const { start, end } = s.length_line;
-      parts.push(`<line x1="${start.x_pct}" y1="${start.y_pct}" x2="${end.x_pct}" y2="${end.y_pct}" stroke="#0B8494" stroke-width="0.7" />`);
-      const mx = (start.x_pct + end.x_pct) / 2;
-      const my = (start.y_pct + end.y_pct) / 2 - 1.5;
-      parts.push(`<text x="${mx}" y="${my}" fill="#066C79" font-size="3.5" font-weight="bold" text-anchor="middle">${s.length_cm} cm</text>`);
+      parts.push(`<line x1="${start.x_pct}" y1="${start.y_pct}" x2="${end.x_pct}" y2="${end.y_pct}" stroke="#0B8494" stroke-width="0.75" />`);
+      parts.push(`<text x="${(start.x_pct + end.x_pct) / 2}" y="${Math.max(4, (start.y_pct + end.y_pct) / 2 - 1.6)}" fill="#066C79" font-size="3.2" font-weight="bold" text-anchor="middle">TL ${fmtDim(s.tl_cm, s.tl_px)}</text>`);
+    }
+    if (s.fl_line && s.tail_type === "forked") {
+      const { start, end } = s.fl_line;
+      parts.push(`<line x1="${start.x_pct}" y1="${start.y_pct}" x2="${end.x_pct}" y2="${end.y_pct}" stroke="#10B981" stroke-width="0.6" stroke-dasharray="1.5,0.8" />`);
+      parts.push(`<circle cx="${end.x_pct}" cy="${end.y_pct}" r="1.1" fill="#10B981" />`);
+    }
+    if (s.sl_line) {
+      const { start, end } = s.sl_line;
+      parts.push(`<line x1="${start.x_pct}" y1="${start.y_pct}" x2="${end.x_pct}" y2="${end.y_pct}" stroke="#6366F1" stroke-width="0.55" stroke-dasharray="0.8,0.8" />`);
+      parts.push(`<circle cx="${end.x_pct}" cy="${end.y_pct}" r="1.1" fill="#6366F1" />`);
     }
     if (s.width_line) {
       const { start, end } = s.width_line;

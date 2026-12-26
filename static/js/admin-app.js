@@ -86,7 +86,9 @@ async function loadAnalytics() {
 
     const h = data.models_health || {};
     kpiDevice.textContent = String(h.device || "cpu").toUpperCase();
-    skinHealthMeta.textContent = `${h.skin_finetune_folds || 0} fold DenseNet121 • Hybrid SVM ${h.skin_hybrid_ready ? "Siap" : "Tidak"}`;
+    skinHealthMeta.textContent = h.skin_hybrid_v2_ready
+      ? "DenseNet121 Fine-Tuned (Final Refit) • Hybrid SVM & RF Siap"
+      : "Model kulit belum dimuat";
     eyeHealthMeta.textContent = `${(h.eye_models || []).length} arsitektur (${(h.eye_models || []).join(", ") || "-"})`;
 
     // Freshness distribution

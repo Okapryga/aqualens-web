@@ -54,6 +54,11 @@ async def predict(
     eye_roi_y: float | None = Form(None),
     eye_roi_w: float | None = Form(None),
     eye_roi_h: float | None = Form(None),
+    cal_x1: float | None = Form(None),
+    cal_y1: float | None = Form(None),
+    cal_x2: float | None = Form(None),
+    cal_y2: float | None = Form(None),
+    cal_ref_cm: float | None = Form(None),
     aqualens_user: str | None = Cookie(default=None),
 ):
     if not rate_limiter.allow(f"predict:{client_ip(request)}", max_requests=30, window_seconds=60):
@@ -86,6 +91,12 @@ async def predict(
         else (roi_pct if chosen_mode == "eye" else None)
     )
 
+    manual_cal = (
+        (float(cal_x1), float(cal_y1), float(cal_x2), float(cal_y2), float(cal_ref_cm))
+        if None not in (cal_x1, cal_y1, cal_x2, cal_y2, cal_ref_cm) and float(cal_ref_cm) > 0
+        else None
+    )
+
     try:
         uid = auth_service.verify_user_cookie(aqualens_user)
         return await asyncio.to_thread(
@@ -100,6 +111,7 @@ async def predict(
             aruco_dict=aruco_dict,
             roi_pct=roi_pct,
             eye_roi_pct=eye_roi_pct,
+            manual_cal=manual_cal,
             user_id=uid,
         )
     except ValueError as exc:

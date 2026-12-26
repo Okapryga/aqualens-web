@@ -12,9 +12,12 @@ Serta mode Ensemble (rata-rata probabilitas 3 model).
 from __future__ import annotations
 
 import base64
+import logging
 import time
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("aqualens.eye")
 
 import cv2
 import numpy as np
@@ -64,146 +67,190 @@ def _build_eye_net(arch: str, n_classes: int = 3) -> nn.Module:
     raise ValueError(f"Arsitektur mata tidak dikenali: {arch}")
 
 
+def _square_bounds(cx: int, cy: int, side: int, w: int, h: int) -> tuple[int, int, int, int]:
+    """Menghitung koordinat kotak crop rasio 1:1 yang tetap berada di dalam batas citra."""
+    s = max(16, min(int(side), w, h))
+    half = s // 2
+    x0 = max(0, min(w - s, int(cx) - half))
+    y0 = max(0, min(h - s, int(cy) - half))
+    return x0, y0, x0 + s, y0 + s
+
+
+def _detect_pupil_in_head(
+    head_crop: np.ndarray, head_mask: np.ndarray, bw: int, bh: int, hx0: int, hy0: int
+) -> tuple[int, int] | None:
+    """Mencari koordinat titik pusat pupil di area kepala menggunakan HoughCircles lalu fallback komponen gelap."""
+    gray = cv2.cvtColor(head_crop, cv2.COLOR_BGR2GRAY)
+    blur = cv2.GaussianBlur(gray, (7, 7), 0)
+    inner_head = cv2.erode(head_mask, np.ones((11, 11), np.uint8))
+    if (inner_head > 0).sum() < 80:
+        inner_head = head_mask
+
+    best_pt: tuple[int, int] | None = None
+    best_score = -1.0
+
+    min_r = max(4, int(0.015 * max(bw, bh)))
+    max_r = max(min_r + 6, int(0.08 * max(bw, bh)))
+    circles = cv2.HoughCircles(
+        blur, cv2.HOUGH_GRADIENT, dp=1.2, minDist=max(16, min_r * 2),
+        param1=60, param2=18, minRadius=min_r, maxRadius=max_r,
+    )
+    if circles is not None:
+        hh, hw = head_crop.shape[:2]
+        for cx_c, cy_c, r_c in np.round(circles[0]).astype(int):
+            if not (0 <= cx_c < hw and 0 <= cy_c < hh) or inner_head[cy_c, cx_c] == 0:
+                continue
+            center_mean = float(blur[max(0, cy_c - r_c) : min(hh, cy_c + r_c + 1), max(0, cx_c - r_c) : min(hw, cx_c + r_c + 1)].mean())
+            outer_mean = float(blur[max(0, cy_c - 2 * r_c) : min(hh, cy_c + 2 * r_c + 1), max(0, cx_c - 2 * r_c) : min(hw, cx_c + 2 * r_c + 1)].mean())
+            contrast = outer_mean - center_mean
+            if contrast > 8.0 and contrast > best_score:
+                best_score = contrast
+                best_pt = (hx0 + cx_c, hy0 + cy_c)
+
+    if best_pt is not None:
+        return best_pt
+
+    thr = float(np.percentile(blur[inner_head > 0], 12))
+    dark = ((blur <= thr) & (inner_head > 0)).astype(np.uint8) * 255
+    n_cc, _, stats, cent = cv2.connectedComponentsWithStats(dark, connectivity=8)
+    for i in range(1, n_cc):
+        _, _, cw_c, ch_c, area = stats[i]
+        if area < 12:
+            continue
+        score = (min(cw_c, ch_c) / max(1, max(cw_c, ch_c))) * (area / max(1, cw_c * ch_c)) * min(area, 600)
+        if score > best_score:
+            best_score = score
+            best_pt = (hx0 + int(cent[i][0]), hy0 + int(cent[i][1]))
+    return best_pt
+
+
 def _locate_eye_crop(
     img: np.ndarray,
     roi_pct: tuple[float, float, float, float] | None = None,
 ) -> tuple[np.ndarray, dict[str, float], str]:
-    """Menentukan area crop mata ikan:
-    1. Jika user menandai ROI manual -> gunakan ROI tersebut.
-    2. Jika foto ikan utuh -> deteksi kepala otomatis lalu cari titik gelap (pupil) di area kepala.
-    3. Jika foto sudah close-up mata -> gunakan seluruh foto (dengan crop tengah rapi).
-    """
+    """Menentukan area crop mata ikan rasio 1:1 (persegi)."""
     h, w = img.shape[:2]
-
     if roi_pct is not None:
         rx, ry, rw, rh = roi_pct
-        x0 = max(0, int(rx / 100.0 * w))
-        y0 = max(0, int(ry / 100.0 * h))
-        x1 = min(w, int((rx + rw) / 100.0 * w))
-        y1 = min(h, int((ry + rh) / 100.0 * h))
-        if (x1 - x0) >= 16 and (y1 - y0) >= 16:
-            box = {
-                "x_pct": round(x0 / w * 100, 2),
-                "y_pct": round(y0 / h * 100, 2),
-                "w_pct": round((x1 - x0) / w * 100, 2),
-                "h_pct": round((y1 - y0) / h * 100, 2),
-            }
-            return img[y0:y1, x0:x1].copy(), box, "manual_roi"
+        cx = int(round((rx + rw / 2.0) / 100.0 * w))
+        cy = int(round((ry + rh / 2.0) / 100.0 * h))
+        side = int(round(max(rw / 100.0 * w, rh / 100.0 * h)))
+        if side >= 16:
+            x0, y0, x1, y1 = _square_bounds(cx, cy, side, w, h)
+            box = {"x_pct": round(x0 / w * 100, 2), "y_pct": round(y0 / h * 100, 2), "w_pct": round((x1 - x0) / w * 100, 2), "h_pct": round((y1 - y0) / h * 100, 2)}
+            return img[y0:y1, x0:x1].copy(), box, "manual_roi_1x1"
 
-    # Coba segmentasi ikan utuh untuk menemukan sisi kepala
     mask = None
     for use_border in (False, True):
         m = segment_tray(img, 1.0, use_border_bg=use_border)
-        frac = float((m > 0).mean())
-        if 0.03 <= frac <= 0.65 and not _mask_touches_too_many_borders(m):
+        if 0.03 <= float((m > 0).mean()) <= 0.65 and not _mask_touches_too_many_borders(m):
             mask = m
             break
     if mask is None:
         m = segment_grabcut(img)
-        frac = float((m > 0).mean())
-        if 0.03 <= frac <= 0.72 and not _mask_touches_too_many_borders(m):
+        if 0.03 <= float((m > 0).mean()) <= 0.72 and not _mask_touches_too_many_borders(m):
             mask = m
 
     if mask is not None and mask.sum() > 0:
         ys, xs = np.where(mask > 0)
         x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
-        side = auto_head_side(mask)
+        side_dir = auto_head_side(mask)
         bw, bh = x1 - x0, y1 - y0
-
-        # Potong 25% ujung sisi kepala sebagai kandidat lokasi mata
-        if side == "left":
+        if side_dir == "left":
             hx0, hy0, hx1, hy1 = x0, y0, min(w, x0 + int(0.26 * bw)), y1
-        elif side == "right":
+        elif side_dir == "right":
             hx0, hy0, hx1, hy1 = max(0, x1 - int(0.26 * bw)), y0, x1, y1
-        elif side == "top":
+        elif side_dir == "top":
             hx0, hy0, hx1, hy1 = x0, y0, x1, min(h, y0 + int(0.26 * bh))
         else:
             hx0, hy0, hx1, hy1 = x0, max(0, y1 - int(0.26 * bh)), x1, y1
 
-        head_crop = img[hy0:hy1, hx0:hx1]
-        head_mask = mask[hy0:hy1, hx0:hx1]
+        head_crop, head_mask = img[hy0:hy1, hx0:hx1], mask[hy0:hy1, hx0:hx1]
         if head_crop.size > 0 and (head_mask > 0).sum() > 100:
-            gray = cv2.cvtColor(head_crop, cv2.COLOR_BGR2GRAY)
-            blur = cv2.GaussianBlur(gray, (7, 7), 0)
-            # Erosi mask kepala agar bayangan tepi/mulut tidak ikut terpilih
-            inner_head = cv2.erode(head_mask, np.ones((11, 11), np.uint8))
-            if (inner_head > 0).sum() < 80:
-                inner_head = head_mask
-
-            best_pt: tuple[int, int] | None = None
-            best_score = -1.0
-
-            # 1. Cari lingkaran pupil dengan HoughCircles pada area kepala
-            min_r = max(4, int(0.015 * max(bw, bh)))
-            max_r = max(min_r + 6, int(0.08 * max(bw, bh)))
-            circles = cv2.HoughCircles(
-                blur,
-                cv2.HOUGH_GRADIENT,
-                dp=1.2,
-                minDist=max(16, min_r * 2),
-                param1=60,
-                param2=18,
-                minRadius=min_r,
-                maxRadius=max_r,
-            )
-            if circles is not None:
-                hh, hw = head_crop.shape[:2]
-                for cx_c, cy_c, r_c in np.round(circles[0]).astype(int):
-                    if not (0 <= cx_c < hw and 0 <= cy_c < hh):
-                        continue
-                    if inner_head[cy_c, cx_c] == 0:
-                        continue
-                    # Pupil harus lebih gelap dari cincin iris di sekitarnya
-                    y_a, y_b = max(0, cy_c - r_c), min(hh, cy_c + r_c + 1)
-                    x_a, x_b = max(0, cx_c - r_c), min(hw, cx_c + r_c + 1)
-                    center_mean = float(blur[y_a:y_b, x_a:x_b].mean())
-                    y_oa, y_ob = max(0, cy_c - 2 * r_c), min(hh, cy_c + 2 * r_c + 1)
-                    x_oa, x_ob = max(0, cx_c - 2 * r_c), min(hw, cx_c + 2 * r_c + 1)
-                    outer_mean = float(blur[y_oa:y_ob, x_oa:x_ob].mean())
-                    contrast = outer_mean - center_mean
-                    if contrast > 8.0 and contrast > best_score:
-                        best_score = contrast
-                        best_pt = (hx0 + cx_c, hy0 + cy_c)
-
-            # 2. Jika HoughCircles tidak menemukan, skor tiap komponen gelap berdasarkan kebulatan & kontras
-            if best_pt is None:
-                masked_vals = blur[inner_head > 0]
-                thr = float(np.percentile(masked_vals, 12))
-                dark = ((blur <= thr) & (inner_head > 0)).astype(np.uint8) * 255
-                n_cc, _, stats, cent = cv2.connectedComponentsWithStats(dark, connectivity=8)
-                for i in range(1, n_cc):
-                    x_c, y_c, cw_c, ch_c, area = stats[i]
-                    if area < 12:
-                        continue
-                    aspect = min(cw_c, ch_c) / max(1, max(cw_c, ch_c))
-                    fill = area / max(1, cw_c * ch_c)
-                    # Pupil cenderung bulat/kompak (aspect & fill tinggi), bukan garis insang panjang
-                    score = aspect * fill * min(area, 600)
-                    if score > best_score:
-                        best_score = score
-                        best_pt = (hx0 + int(cent[i][0]), hy0 + int(cent[i][1]))
-
+            best_pt = _detect_pupil_in_head(head_crop, head_mask, bw, bh, hx0, hy0)
             if best_pt is not None:
-                cx, cy = best_pt
-                half = max(36, int(0.11 * max(bw, bh)))
-                ex0, ey0 = max(0, cx - half), max(0, cy - half)
-                ex1, ey1 = min(w, cx + half), min(h, cy + half)
-                box = {
-                    "x_pct": round(ex0 / w * 100, 2),
-                    "y_pct": round(ey0 / h * 100, 2),
-                    "w_pct": round((ex1 - ex0) / w * 100, 2),
-                    "h_pct": round((ey1 - ey0) / h * 100, 2),
-                }
+                ex0, ey0, ex1, ey1 = _square_bounds(best_pt[0], best_pt[1], max(72, int(0.22 * max(bw, bh))), w, h)
+                box = {"x_pct": round(ex0 / w * 100, 2), "y_pct": round(ey0 / h * 100, 2), "w_pct": round((ex1 - ex0) / w * 100, 2), "h_pct": round((ey1 - ey0) / h * 100, 2)}
                 return img[ey0:ey1, ex0:ex1].copy(), box, "auto_head_eye"
 
-    # Fallback: anggap foto sudah close-up mata
-    box = {"x_pct": 10.0, "y_pct": 10.0, "w_pct": 80.0, "h_pct": 80.0}
-    return img.copy(), box, "full_closeup"
+    x0, y0, x1, y1 = _square_bounds(w // 2, h // 2, min(w, h), w, h)
+    box = {"x_pct": round(x0 / w * 100, 2), "y_pct": round(y0 / h * 100, 2), "w_pct": round((x1 - x0) / w * 100, 2), "h_pct": round((y1 - y0) / h * 100, 2)}
+    return img[y0:y1, x0:x1].copy(), box, "full_closeup_1x1"
 
 
 def _encode_thumb_b64(bgr: np.ndarray, size: int = 240) -> str:
     thumb = cv2.resize(bgr, (size, size), interpolation=cv2.INTER_AREA)
     ok, buf = cv2.imencode(".jpg", thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    if not ok:
+        return ""
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+
+
+def _get_gradcam_target_layer(net: nn.Module, arch: str) -> nn.Module:
+    if arch in ("efficientnet_b0", "mobilenet_v2"):
+        return net.features[-1]
+    if arch == "resnet50":
+        return net.layer4[-1]
+    raise ValueError(f"Layer target Grad-CAM tidak dikenali untuk arsitektur: {arch}")
+
+
+def _compute_gradcam_overlay_b64(
+    net: nn.Module,
+    arch: str,
+    input_tensor: torch.Tensor,
+    eye_crop_bgr: np.ndarray,
+    target_class_idx: int,
+    size: int = 240,
+) -> str:
+    """Menghitung peta panas Grad-CAM dari lapisan konvolusi akhir dan melapisinya pada citra mata."""
+    activations: list[torch.Tensor] = []
+    gradients: list[torch.Tensor] = []
+    target_layer = _get_gradcam_target_layer(net, arch)
+
+    def _fwd_hook(_module, _inp, output):
+        activations.append(output.detach())
+
+    def _bwd_hook(_module, _grad_in, grad_out):
+        if grad_out and grad_out[0] is not None:
+            gradients.append(grad_out[0].detach())
+
+    h_fwd = target_layer.register_forward_hook(_fwd_hook)
+    h_bwd = target_layer.register_full_backward_hook(_bwd_hook)
+    try:
+        with torch.enable_grad():
+            net.zero_grad(set_to_none=True)
+            x = input_tensor.detach().clone().requires_grad_(True)
+            logits = net(x)
+            score = logits[0, int(target_class_idx)]
+            score.backward()
+    except Exception as exc:
+        logger.warning("Grad-CAM gagal dihitung untuk %s: %s", arch, exc)
+        return ""
+    finally:
+        h_fwd.remove()
+        h_bwd.remove()
+        net.zero_grad(set_to_none=True)
+
+    if not activations or not gradients:
+        return ""
+
+    acts = activations[0]
+    grads = gradients[0]
+    weights = grads.mean(dim=(2, 3), keepdim=True)
+    cam = torch.relu((weights * acts).sum(dim=1, keepdim=False))[0].cpu().numpy()
+    cam_max = float(cam.max())
+    if cam_max > 1e-8:
+        cam = (cam - float(cam.min())) / max(cam_max - float(cam.min()), 1e-8)
+    else:
+        cam = np.zeros_like(cam, dtype=np.float32)
+
+    cam_u8 = np.clip(cam * 255.0, 0, 255).astype(np.uint8)
+    cam_resized = cv2.resize(cam_u8, (size, size), interpolation=cv2.INTER_CUBIC)
+    heatmap_bgr = cv2.applyColorMap(cam_resized, cv2.COLORMAP_JET)
+    base_bgr = cv2.resize(eye_crop_bgr, (size, size), interpolation=cv2.INTER_AREA)
+    blended = cv2.addWeighted(base_bgr, 0.58, heatmap_bgr, 0.42, 0)
+
+    ok, buf = cv2.imencode(".jpg", blended, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
     if not ok:
         return ""
     return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
@@ -332,13 +379,13 @@ class EyeFreshnessPredictor(BaseFishPredictor):
             engines.append({"id": arch, "name": label})
         return engines
 
-    @torch.no_grad()
     def predict(
         self,
         raw_bytes: bytes,
         roi_pct: tuple[float, float, float, float] | None = None,
         engine: str | None = None,
         strict_gate: bool = False,
+        include_gradcam: bool = True,
     ) -> dict[str, Any]:
         if not self.is_available:
             raise RuntimeError("Model mata ikan belum tersedia di folder models/eye/.")
@@ -350,30 +397,57 @@ class EyeFreshnessPredictor(BaseFishPredictor):
         rgb = cv2.cvtColor(eye_crop, cv2.COLOR_BGR2RGB)
         tensor = self.eval_tf(Image.fromarray(rgb)).unsqueeze(0).to(self.device)
 
-        gate_passed, gate_prob = self.gate_model.check(tensor)
+        with torch.no_grad():
+            gate_passed, gate_prob = self.gate_model.check(tensor)
         if strict_gate and self.gate_model.is_ready and not gate_passed:
             raise ValueError(GATE_REJECTION_MESSAGE)
 
         chosen = (engine or ("ensemble" if len(self.models_map) > 1 else next(iter(self.models_map)))).lower()
         per_model_scores: dict[str, dict[str, Any]] = {}
+        primary_gradcam = ""
 
         if chosen == "ensemble" or chosen not in self.models_map:
             probs_sum = np.zeros(len(self.class_names), dtype=np.float64)
             for arch, net in self.models_map.items():
-                p = torch.softmax(net(tensor), dim=1).cpu().numpy()[0]
+                with torch.no_grad():
+                    p = torch.softmax(net(tensor), dim=1).cpu().numpy()[0]
                 probs_sum += p
                 idx_m = int(np.argmax(p))
+                gcam = (
+                    _compute_gradcam_overlay_b64(net, arch, tensor, eye_crop, idx_m, size=240)
+                    if include_gradcam
+                    else ""
+                )
+                if not primary_gradcam and gcam:
+                    primary_gradcam = gcam
                 per_model_scores[arch] = {
+                    "arch": arch,
                     "name": self.model_labels[arch],
                     "label": self.class_names[idx_m],
                     "display_label": LABEL_INFO[self.class_names[idx_m]]["display"],
                     "confidence": round(float(p[idx_m]) * 100, 1),
+                    "gradcam_image": gcam,
                 }
             probs = probs_sum / len(self.models_map)
             model_used = f"Ensemble {len(self.models_map)} Model Mata v3"
         else:
             net = self.models_map[chosen]
-            probs = torch.softmax(net(tensor), dim=1).cpu().numpy()[0]
+            with torch.no_grad():
+                probs = torch.softmax(net(tensor), dim=1).cpu().numpy()[0]
+            idx_m = int(np.argmax(probs))
+            primary_gradcam = (
+                _compute_gradcam_overlay_b64(net, chosen, tensor, eye_crop, idx_m, size=240)
+                if include_gradcam
+                else ""
+            )
+            per_model_scores[chosen] = {
+                "arch": chosen,
+                "name": self.model_labels[chosen],
+                "label": self.class_names[idx_m],
+                "display_label": LABEL_INFO[self.class_names[idx_m]]["display"],
+                "confidence": round(float(probs[idx_m]) * 100, 1),
+                "gradcam_image": primary_gradcam,
+            }
             model_used = self.model_labels[chosen]
 
         pred_idx = int(np.argmax(probs))
@@ -395,6 +469,7 @@ class EyeFreshnessPredictor(BaseFishPredictor):
             "eye_gate_confidence": round(gate_prob * 100, 1),
             "eye_box": eye_box,
             "eye_crop_image": _encode_thumb_b64(eye_crop, 240),
+            "gradcam_image": primary_gradcam,
             "crop_mode": crop_mode,
             "model_used": model_used,
             "per_model": list(per_model_scores.values()),

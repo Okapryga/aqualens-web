@@ -38,11 +38,7 @@ async def lifespan(app: FastAPI):
     logger.info("Database aktif: %s", db.active_backend)
     logger.info("Memuat model AquaLens AI (Kulit Hybrid v2 + Mata v3 + Gatekeeper)...")
 
-    skin_pred = FishFreshnessPredictor(
-        CONFIG.skin_hybrid_v1_path,
-        CONFIG.skin_finetune_dir,
-        hybrid_v2_dir=CONFIG.skin_hybrid_v2_dir,
-    )
+    skin_pred = FishFreshnessPredictor(CONFIG.skin_hybrid_v2_dir)
     eye_pred = EyeFreshnessPredictor(CONFIG.eye_models_dir)
     size_est = FishSizeEstimator()
     gatekeeper = FishGatekeeper()

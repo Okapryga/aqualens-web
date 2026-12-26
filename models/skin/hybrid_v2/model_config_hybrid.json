@@ -1,28 +1,22 @@
 {
-  "export_strategy": "best_fold_from_5fold_cv",
+  "revision": "2026-12-19_1107",
+  "sklearn_version": "1.6.1",
+  "torch_version": "2.14.1+cu130",
   "backbone": "densenet121",
-  "cnn_mode": "finetuned_best_fold",
+  "cnn_mode": "finetuned",
   "cnn_weight_file": "web_densenet121_finetuned.pt",
-  "best_fold_info": {
-    "fold": 0,
-    "acc": 0.9192,
-    "macro_f1": 0.9,
-    "qwk": 0.9282,
-    "mae_kelas": 0.0833,
-    "source_weight_file": "fold0_densenet121_hybrid.pt"
-  },
   "fish_gatekeeper_enabled": true,
   "class_names": [
     "segar",
     "kurang_segar",
     "busuk"
   ],
-  "best_model_cv": "E3_densenet121_ft_svm",
-  "cv_metrics_overall_5fold": {
-    "acc": 0.8181,
-    "macro_f1": 0.7967,
-    "qwk": 0.758,
-    "mae_kelas": 0.2269
+  "best_model_cv": "E2_densenet121_finetune",
+  "cv_metrics": {
+    "acc": 0.8118,
+    "macro_f1": 0.7912,
+    "qwk": 0.7688,
+    "mae_kelas": 0.2265
   },
   "preprocessing": {
     "work_size": 1024,

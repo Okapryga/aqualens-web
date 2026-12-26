@@ -49,8 +49,6 @@ def api_admin_analytics(
     data["users"] = db.get_all_users(limit=100)
     data["models_health"] = {
         "skin_hybrid_v2_ready": orchestrator.skin_predictor.hybrid_v2_ready if orchestrator else False,
-        "skin_finetune_folds": len(orchestrator.skin_predictor.finetune_models) if orchestrator else 0,
-        "skin_hybrid_ready": orchestrator is not None,
         "eye_models": list(orchestrator.eye_predictor.models_map.keys()) if orchestrator else [],
         "eye_gate_ready": orchestrator.eye_predictor.gate_ready if orchestrator else False,
         "size_yolo_ready": orchestrator.size_estimator.yolo_ready if orchestrator else False,
@@ -112,7 +110,7 @@ def api_admin_export_csv(aqualens_admin: str | None = Cookie(default=None)):
         "overall_label", "overall_confidence",
         "skin_label", "skin_confidence",
         "eye_label", "eye_confidence",
-        "length_cm", "width_cm", "est_weight_g", "size_category",
+        "length_cm", "width_cm", "size_category",
         "aruco_detected", "aruco_id", "segmentation_mode", "processing_ms",
     ])
     for r in items:
@@ -125,7 +123,7 @@ def api_admin_export_csv(aqualens_admin: str | None = Cookie(default=None)):
             r.get("overall_label"), r.get("overall_confidence"),
             r.get("skin_label"), r.get("skin_confidence"),
             r.get("eye_label"), r.get("eye_confidence"),
-            r.get("length_cm"), r.get("width_cm"), r.get("est_weight_g"), r.get("size_category"),
+            r.get("length_cm"), r.get("width_cm"), r.get("size_category"),
             r.get("aruco_detected"), r.get("aruco_id"), r.get("segmentation_mode"), r.get("processing_ms"),
         ])
     buf.seek(0)
