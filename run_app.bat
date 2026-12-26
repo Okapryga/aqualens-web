@@ -1,5 +1,12 @@
 @echo off
 cd /d "%~dp0"
-echo Memulai AquaLens dalam mode Aplikasi Desktop...
-".venv\Scripts\python.exe" -m app.desktop_app
+
+if exist ".venv\Scripts\python.exe" (
+    set "PY=.venv\Scripts\python.exe"
+) else (
+    set "PY=python"
+)
+
+echo Memulai AquaLens AI dalam mode Aplikasi Desktop...
+"%PY%" -m app.desktop_app
 pause

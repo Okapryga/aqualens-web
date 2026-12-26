@@ -33,6 +33,7 @@ except ImportError:
 try:
     import psycopg2
     import psycopg2.extras
+    import psycopg2.pool
 
     HAS_PSYCOPG2 = True
     _integrity_errors.append(psycopg2.IntegrityError)
@@ -57,6 +58,7 @@ class DatabaseManager:
     def __init__(self, config: AppConfig = CONFIG):
         self.config = config
         self.active_backend: str = "sqlite"
+        self._pg_pool: Any = None
 
     @staticmethod
     def hash_password(raw: str) -> str:
@@ -66,25 +68,53 @@ class DatabaseManager:
     def _now_iso() -> str:
         return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
-    def _try_postgres(self):
+    def _pg_connect_kwargs(self) -> dict[str, Any] | None:
         dsn = (self.config.database_url or "").strip()
         if not dsn or not dsn.startswith(("postgres://", "postgresql://")):
             return None
         if not HAS_PSYCOPG2:
             logger.warning("AQUALENS_DATABASE_URL terdeteksi, tetapi psycopg2-binary belum terpasang.")
             return None
+        kwargs: dict[str, Any] = {
+            "dsn": dsn,
+            "cursor_factory": psycopg2.extras.RealDictCursor,
+            "connect_timeout": 5,
+        }
+        if "sslmode=" not in dsn.lower():
+            kwargs["sslmode"] = "require"
+        return kwargs
+
+    def _get_pg_pool(self):
+        if self._pg_pool is not None:
+            return self._pg_pool
+        kwargs = self._pg_connect_kwargs()
+        if kwargs is None:
+            return None
         try:
-            kwargs: dict[str, Any] = {
-                "dsn": dsn,
-                "cursor_factory": psycopg2.extras.RealDictCursor,
-                "connect_timeout": 5,
-            }
-            if "sslmode=" not in dsn.lower():
-                kwargs["sslmode"] = "require"
+            self._pg_pool = psycopg2.pool.ThreadedConnectionPool(minconn=1, maxconn=5, **kwargs)
+            return self._pg_pool
+        except Exception as exc:
+            logger.warning("Gagal membuat connection pool PostgreSQL/Supabase: %s", exc)
+            return None
+
+    def _try_postgres(self):
+        kwargs = self._pg_connect_kwargs()
+        if kwargs is None:
+            return None
+        try:
             return psycopg2.connect(**kwargs)
         except Exception as exc:
             logger.warning("Gagal terhubung ke PostgreSQL/Supabase: %s", exc)
             return None
+
+    def close(self) -> None:
+        """Menutup connection pool PostgreSQL secara bersih saat aplikasi berhenti."""
+        if self._pg_pool is not None:
+            try:
+                self._pg_pool.closeall()
+            except Exception:
+                pass
+            self._pg_pool = None
 
     def _try_mysql(self, with_db: bool = True):
         if not HAS_PYMYSQL:
@@ -117,15 +147,23 @@ class DatabaseManager:
 
     @contextmanager
     def _connect(self):
-        """Context manager koneksi terpadu sesuai backend aktif (Supabase / MySQL / SQLite)."""
+        """Context manager koneksi terpadu sesuai backend aktif (Supabase Pool / MySQL / SQLite)."""
         if self.active_backend == "postgres_supabase":
-            conn = self._try_postgres()
-            if conn is None:
+            pool = self._get_pg_pool()
+            if pool is None:
                 raise RuntimeError("Koneksi PostgreSQL/Supabase terputus.")
+            conn = pool.getconn()
+            if conn.closed:
+                pool.putconn(conn, close=True)
+                conn = pool.getconn()
+            broken = False
             try:
                 yield conn
+            except psycopg2.OperationalError:
+                broken = True
+                raise
             finally:
-                conn.close()
+                pool.putconn(conn, close=bool(broken or conn.closed))
             return
 
         if self.active_backend == "mysql_laragon":

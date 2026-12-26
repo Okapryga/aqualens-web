@@ -193,6 +193,20 @@ class TestAuthAndDatabase(unittest.TestCase):
         self.assertTrue(any("aqualens_user=" in c for c in set_cookies))
         self.assertTrue(any("aqualens_admin=" in c and "Max-Age=0" in c for c in set_cookies))
 
+    def test_sql_adapter_conversion_for_all_backends(self):
+        sample_sql = "SELECT `key`, `value` FROM settings WHERE `key` = ?"
+
+        self.db.active_backend = "sqlite"
+        self.assertEqual(self.db._adapt_sql(sample_sql), sample_sql)
+
+        self.db.active_backend = "mysql_laragon"
+        self.assertEqual(self.db._adapt_sql(sample_sql), "SELECT `key`, `value` FROM settings WHERE `key` = %s")
+
+        self.db.active_backend = "postgres_supabase"
+        self.assertEqual(self.db._adapt_sql(sample_sql), 'SELECT "key", "value" FROM settings WHERE "key" = %s')
+
+        self.db.active_backend = "sqlite"
+
 
 class TestEyeV3Pipeline(unittest.TestCase):
     def test_eye_v3_models_and_strict_gatekeeper(self):

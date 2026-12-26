@@ -57,6 +57,7 @@ async def lifespan(app: FastAPI):
         eye_pred.gate_ready,
     )
     yield
+    db.close()
 
 
 app = FastAPI(title="AquaLens AI — Inspeksi Kesegaran & Ukuran Ikan", lifespan=lifespan)
